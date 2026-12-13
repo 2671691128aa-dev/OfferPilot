@@ -95,7 +95,7 @@ export default function CareerRoadmap({
           {/* Level badge */}
           {progressive.fields.currentLevel?.value && (
             <div className="animate-fade-up flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary-light text-lg font-bold text-white shadow-md">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-lg font-bold text-white shadow-md">
                 {progressive.fields.currentLevel.value[0]}
               </div>
               <div>

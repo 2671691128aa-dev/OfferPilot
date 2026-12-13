@@ -121,22 +121,19 @@ export default function Optimize() {
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
       {/* 页眉 */}
-      <div className="mb-8">
-        <p className="text-xs font-semibold uppercase tracking-widest text-primary">简历优化</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">AI 简历优化</h1>
-        <p className="mt-2 text-ink-muted">
-          粘贴你的简历内容，AI 将从内容质量、技术关键词、项目表达、岗位匹配度四个维度进行分析。
-        </p>
-      </div>
+      <header className="workspace-heading">
+        <h1>简历优化</h1>
+        <p>粘贴简历，检查内容完整度、岗位关键词和项目表达。</p>
+      </header>
 
       {currentView === 'input' && (
-        <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-lg shadow-border/20 sm:p-8">
+        <div className="workspace-panel p-5 sm:p-8">
           {hasStoredData && resumeText === '' && (
             <div className="mb-5 flex items-center justify-between rounded-xl border border-primary/20 bg-primary/[0.03] px-5 py-3.5">
               <p className="text-sm text-primary/80">检测到已保存的简历数据，可以直接使用。</p>
               <button
                 onClick={handleLoadStored}
-                className="btn-shine rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-dark"
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-dark"
               >
                 使用已保存的简历
               </button>
@@ -158,7 +155,7 @@ export default function Optimize() {
             <button
               onClick={handleAnalyze}
               disabled={!resumeText.trim()}
-              className="btn-shine inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
             >
               <svg
                 className="h-4 w-4"
@@ -198,7 +195,7 @@ export default function Optimize() {
             {progressive.fields.score?.value != null && (
               <div className="animate-fade-up rounded-2xl border border-border bg-card p-6 shadow-sm">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
                     <CountUpNumber value={progressive.fields.score.value} />
                   </div>
                   <div>
@@ -298,7 +295,7 @@ export default function Optimize() {
 
           <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
             <div className="flex items-center gap-4">
-              <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
+              <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
                 {result.score}
               </div>
               <div>
@@ -365,7 +362,7 @@ export default function Optimize() {
             </Link>
             <Link
               to="/resume"
-              className="btn-shine rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
+              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
             >
               查看简历预览
             </Link>

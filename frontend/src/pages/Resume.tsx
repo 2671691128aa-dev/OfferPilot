@@ -297,7 +297,7 @@ export default function Resume() {
         <p className="mt-2 text-ink-muted">请先填写个人信息来生成简历。</p>
         <Link
           to="/create"
-          className="btn-shine mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
+          className="mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
         >
           去填写信息
         </Link>
@@ -399,7 +399,7 @@ export default function Resume() {
               style={{ animationDelay: '100ms' }}
             >
               <div className="flex items-center gap-4">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-2xl font-extrabold text-white shadow-lg shadow-primary/20">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-2xl font-extrabold text-white shadow-lg shadow-primary/20">
                   <CountUpNumber value={progressive.fields.score.value} />
                 </div>
                 <div>
@@ -484,7 +484,7 @@ export default function Resume() {
         <div className="mt-8 rounded-2xl border border-border bg-card p-12 text-center shadow-lg shadow-border/20">
           <button
             onClick={handleRetry}
-            className="btn-shine rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary-dark"
+            className="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary-dark"
           >
             开始生成简历
           </button>
@@ -510,8 +510,7 @@ export default function Resume() {
         </p>
       )}
       {/* Header */}
-      <div className="mb-10">
-        <p className="text-xs font-semibold uppercase tracking-widest text-primary">AI 简历</p>
+      <div className="workspace-heading">
         <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-ink">AI 简历预览</h1>
@@ -613,7 +612,7 @@ export default function Resume() {
             <Link
               to="/export"
               state={{ resume: displayResult }}
-              className="btn-shine inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
             >
               <svg
                 className="h-4 w-4"
@@ -638,8 +637,8 @@ export default function Resume() {
         {/* Main content area */}
         <div className="space-y-6">
           {/* Resume card */}
-          <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-lg shadow-border/20">
-            <div className="border-b border-border bg-gradient-to-b from-surface-warm/50 to-card px-8 py-6">
+          <div className="workspace-panel overflow-hidden">
+            <div className="border-b border-border bg-card px-5 py-6 sm:px-8">
               <h2 className="text-2xl font-extrabold text-ink">{data.profile.name}</h2>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
                 {data.profile.email && (
@@ -829,7 +828,7 @@ export default function Resume() {
 
           {/* Score & Advice cards */}
           <div className="grid gap-6 sm:grid-cols-2">
-            <div className="card-hover-lift rounded-2xl border border-border/80 bg-gradient-to-b from-card to-surface-warm/30 p-6 shadow-lg shadow-border/10">
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-lg shadow-border/10">
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                   内容检查分
@@ -852,7 +851,7 @@ export default function Resume() {
                 此分数记录生成时的内容检查结果。手动编辑后可重新生成以更新检查结果。
               </p>
               <div className="mt-5 flex items-center gap-4">
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-2xl font-extrabold text-white shadow-xl shadow-primary/25">
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-primary text-2xl font-extrabold text-white shadow-xl shadow-primary/25">
                   {score}
                 </div>
                 <div>
@@ -937,7 +936,7 @@ export default function Resume() {
               )}
             </div>
 
-            <div className="card-hover-lift rounded-2xl border border-border/80 bg-gradient-to-b from-card to-surface-warm/30 p-6 shadow-lg shadow-border/10">
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-lg shadow-border/10">
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                   AI 优化建议
@@ -970,7 +969,7 @@ export default function Resume() {
               </ul>
               <button
                 onClick={() => navigate('/optimize')}
-                className="card-hover-lift mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/20 bg-primary/[0.03] py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5"
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/20 bg-primary/[0.03] py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5"
               >
                 <svg
                   className="h-4 w-4"
@@ -997,7 +996,7 @@ export default function Resume() {
           {editDirty && (
             <button
               onClick={handleSaveVersion}
-              className="btn-shine w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
+              className="w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
             >
               保存当前版本
             </button>

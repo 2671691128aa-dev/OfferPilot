@@ -85,7 +85,7 @@ export default function InterviewQuestionCard({
       <button
         onClick={onSubmit}
         disabled={isSubmitting || !answer.trim()}
-        className="btn-shine w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:opacity-50 disabled:shadow-none"
+        className="w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:opacity-50 disabled:shadow-none"
       >
         {isSubmitting ? 'AI 正在评估...' : '提交答案'}
       </button>

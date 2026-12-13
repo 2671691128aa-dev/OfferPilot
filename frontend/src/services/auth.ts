@@ -30,40 +30,60 @@ export function clearAuthUser(): void {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
-export async function login(username: string, password: string): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ username, password }),
-  })
+const AUTH_UNAVAILABLE = '账号服务暂时不可用，请稍后重试'
 
-  const json = await res.json()
-  if (!res.ok || !json.success) {
-    throw new Error(json.message || '登录失败')
+async function accountRequest<T = void>(
+  path: string,
+  body: Record<string, string>,
+  fallbackMessage: string,
+  method: 'POST' | 'DELETE' = 'POST',
+): Promise<T | undefined> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('无法连接账号服务，请检查网络后重试')
   }
 
-  const data = json.data as AuthResponse
+  let result: { success?: unknown; message?: unknown; data?: T } | null
+  try {
+    result = await response.json()
+  } catch {
+    throw new Error(AUTH_UNAVAILABLE)
+  }
+  if (typeof result?.success !== 'boolean') throw new Error(AUTH_UNAVAILABLE)
+  if (!response.ok || !result.success) {
+    const message = typeof result.message === 'string' ? result.message : ''
+    throw new Error(message || fallbackMessage)
+  }
+  return result.data
+}
+
+async function authenticate(
+  path: string,
+  username: string,
+  password: string,
+  fallbackMessage: string,
+): Promise<AuthResponse> {
+  const data = await accountRequest<AuthResponse>(path, { username, password }, fallbackMessage)
+  if (!data?.user || typeof data.user.id !== 'string' || typeof data.user.username !== 'string') {
+    throw new Error(AUTH_UNAVAILABLE)
+  }
   storeAuthUser(data.user)
   return data
 }
 
-export async function register(username: string, password: string): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ username, password }),
-  })
+export function login(username: string, password: string): Promise<AuthResponse> {
+  return authenticate('/api/auth/login', username, password, '登录失败')
+}
 
-  const json = await res.json()
-  if (!res.ok || !json.success) {
-    throw new Error(json.message || '注册失败')
-  }
-
-  const data = json.data as AuthResponse
-  storeAuthUser(data.user)
-  return data
+export function register(username: string, password: string): Promise<AuthResponse> {
+  return authenticate('/api/auth/register', username, password, '注册失败')
 }
 
 function storeAuthUser(user: AuthUser): void {
@@ -103,32 +123,14 @@ export async function logout(): Promise<void> {
   clearAuthUser()
 }
 
-async function accountRequest(path: string, body: Record<string, string>): Promise<void> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  })
-  const json = await res.json()
-  if (!res.ok || !json.success) throw new Error(json.message || '账号操作失败')
-}
-
 export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  return accountRequest('/api/auth/password', { currentPassword, newPassword })
+  return accountRequest('/api/auth/password', { currentPassword, newPassword }, '账号操作失败')
 }
 
 export async function deleteAccount(password: string): Promise<void> {
   const user = getUser()
   if (!user) throw new Error('请重新登录后再试')
-  const res = await fetch(`${API_BASE}/api/auth/account`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ password }),
-  })
-  const json = await res.json()
-  if (!res.ok || !json.success) throw new Error(json.message || '账号删除失败')
+  await accountRequest('/api/auth/account', { password }, '账号删除失败', 'DELETE')
   clearUserStorage(user.id)
   clearAuthUser()
 }

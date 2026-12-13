@@ -1,5 +1,8 @@
 import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { BriefcaseIcon } from '@phosphor-icons/react/dist/csr/Briefcase'
+import { ChatsCircleIcon } from '@phosphor-icons/react/dist/csr/ChatsCircle'
+import { CodeIcon } from '@phosphor-icons/react/dist/csr/Code'
 import { loadResumeData, type ResumeFormData } from '../utils/storage'
 import { fetchResumeData } from '../services/resumeData'
 import {
@@ -186,7 +189,7 @@ export default function Interview() {
         <p className="mt-2 text-sm text-ink-muted">请先填写个人信息和技能后再开始模拟面试。</p>
         <Link
           to="/create"
-          className="btn-shine mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
+          className="mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
         >
           去填写信息
         </Link>
@@ -198,13 +201,10 @@ export default function Interview() {
   if (phase === 'setup') {
     return (
       <div className="mx-auto max-w-2xl px-6 py-12">
-        <div className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-widest text-primary">模拟面试</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">AI 模拟面试</h1>
-          <p className="mt-2 text-ink-muted">
-            基于你的简历内容，AI 为你生成针对性的面试题目并实时评估回答。
-          </p>
-        </div>
+        <header className="workspace-heading">
+          <h1>模拟面试</h1>
+          <p>按目标岗位练习面试题，答完每题后查看反馈。</p>
+        </header>
 
         <div className="rounded-2xl border border-border bg-card p-6 shadow-lg shadow-border/20 sm:p-8">
           <div className="space-y-6">
@@ -228,18 +228,18 @@ export default function Interview() {
 
             {/* 题型说明 */}
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="card-hover-lift rounded-xl border border-border bg-surface-warm/30 p-4 text-center">
-                <div className="text-2xl">💻</div>
+              <div className="rounded-xl border border-border bg-surface-warm/30 p-4 text-center">
+                <CodeIcon size={24} className="mx-auto text-primary" aria-hidden />
                 <p className="mt-1 text-xs font-semibold text-ink">专业知识题</p>
                 <p className="text-[10px] text-ink-muted">考察岗位核心知识</p>
               </div>
-              <div className="card-hover-lift rounded-xl border border-border bg-surface-warm/30 p-4 text-center">
-                <div className="text-2xl">📁</div>
+              <div className="rounded-xl border border-border bg-surface-warm/30 p-4 text-center">
+                <BriefcaseIcon size={24} className="mx-auto text-primary" aria-hidden />
                 <p className="mt-1 text-xs font-semibold text-ink">项目深挖题</p>
                 <p className="text-[10px] text-ink-muted">深挖项目细节</p>
               </div>
-              <div className="card-hover-lift rounded-xl border border-border bg-surface-warm/30 p-4 text-center">
-                <div className="text-2xl">🤝</div>
+              <div className="rounded-xl border border-border bg-surface-warm/30 p-4 text-center">
+                <ChatsCircleIcon size={24} className="mx-auto text-primary" aria-hidden />
                 <p className="mt-1 text-xs font-semibold text-ink">行为题</p>
                 <p className="text-[10px] text-ink-muted">考察软技能</p>
               </div>
@@ -253,7 +253,7 @@ export default function Interview() {
 
             <button
               onClick={handleStart}
-              className="btn-shine w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
+              className="w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
             >
               开始模拟面试
             </button>
@@ -324,7 +324,7 @@ export default function Interview() {
             {/* Overall score */}
             {reportProgressive.fields.overallScore?.value != null && (
               <div className="animate-fade-up rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
-                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg">
+                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-primary text-3xl font-extrabold text-white shadow-lg">
                   <CountUpNumber value={reportProgressive.fields.overallScore.value} />
                 </div>
                 <h2 className="mt-4 text-xl font-bold text-ink">
@@ -473,7 +473,7 @@ export default function Interview() {
           </span>
         </h1>
       </div>
-      <div className="card-hover-lift rounded-2xl border border-border/80 bg-card shadow-lg shadow-border/20">
+      <div className="rounded-2xl border border-border/80 bg-card shadow-lg shadow-border/20">
         <div className="p-6">
           <InterviewQuestionCard
             question={question}
@@ -506,7 +506,7 @@ export default function Interview() {
               <InterviewFeedbackCard feedback={evalStream.data!} isStreaming={false} rawText="" />
               <button
                 onClick={handleNextQuestion}
-                className="btn-shine inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
               >
                 {currentQ + 1 >= questions.length ? (
                   <>

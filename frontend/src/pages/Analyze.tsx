@@ -83,16 +83,18 @@ export default function Analyze() {
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
       {/* 页眉 */}
-      <div className="mb-8">
-        <p className="text-xs font-semibold uppercase tracking-widest text-primary">岗位分析</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">JD 岗位分析</h1>
-        <p className="mt-2 text-ink-muted">粘贴招聘描述，查看岗位要求、已有证据和待补充的信息。</p>
-      </div>
+      <header className="workspace-heading">
+        <h1>岗位分析</h1>
+        <p>粘贴招聘描述，查看岗位要求、已有证据和待补充的信息。</p>
+      </header>
 
       {currentView === 'input' && (
-        <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-lg shadow-border/20 sm:p-8">
-          <label className="block text-sm font-semibold text-ink">岗位描述（JD）</label>
+        <div className="workspace-panel p-5 sm:p-8">
+          <label htmlFor="job-description" className="block text-sm font-semibold text-ink">
+            岗位描述（JD）
+          </label>
           <textarea
+            id="job-description"
             value={jdText}
             onChange={(e) => setJdText(e.target.value)}
             rows={16}
@@ -106,7 +108,7 @@ export default function Analyze() {
             <button
               onClick={handleAnalyze}
               disabled={!jdText.trim() || loadingProfile || status === 'streaming'}
-              className="btn-shine inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
             >
               <svg
                 className="h-4 w-4"
@@ -163,7 +165,7 @@ export default function Analyze() {
             {/* Match Score */}
             {hasEvidence && progressive.fields.matchScore?.value != null && (
               <div className="animate-fade-up mb-6 flex items-center gap-5">
-                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
+                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
                   <CountUpNumber value={progressive.fields.matchScore.value} />
                 </div>
                 <div>
@@ -297,7 +299,7 @@ export default function Analyze() {
             )}
             {hasEvidence ? (
               <div className="flex items-center gap-5">
-                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
+                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
                   {result.matchScore}%
                 </div>
                 <div>
@@ -381,7 +383,7 @@ export default function Analyze() {
             </button>
             <Link
               to="/create"
-              className="btn-shine rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
+              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
             >
               完善简历信息
             </Link>

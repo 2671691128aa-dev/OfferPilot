@@ -232,7 +232,7 @@ export default function Export() {
         <p className="mt-2 text-sm text-ink-muted">请先填写个人信息后再导出 PDF。</p>
         <Link
           to="/create"
-          className="btn-shine mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
+          className="mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark"
         >
           去填写信息
         </Link>
@@ -260,13 +260,10 @@ export default function Export() {
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
       {/* 页面标题 */}
-      <div className="mb-8">
-        <p className="text-xs font-semibold uppercase tracking-widest text-primary">PDF 导出</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">导出简历</h1>
-        <p className="mt-2 text-ink-muted">
-          选择模板后打开浏览器打印窗口，再选择“另存为 PDF”保存文件。
-        </p>
-      </div>
+      <header className="workspace-heading">
+        <h1>导出简历</h1>
+        <p>选择模板后打开浏览器打印窗口，再选择“另存为 PDF”保存文件。</p>
+      </header>
 
       {!hasAIData && (
         <div className="mt-4 rounded-xl border border-warning/30 bg-warning/5 px-5 py-3.5 text-sm text-warning">
@@ -292,7 +289,7 @@ export default function Export() {
             <button
               key={tpl.key}
               onClick={() => setSelectedTemplate(tpl.key)}
-              className={`card-hover-lift group rounded-2xl border-2 p-6 text-left transition-all duration-200 ${
+              className={`group rounded-2xl border-2 p-6 text-left transition-all duration-200 ${
                 selectedTemplate === tpl.key
                   ? 'border-primary bg-primary/[0.03] shadow-lg shadow-primary/10'
                   : 'border-border bg-card hover:border-primary/30'
@@ -366,7 +363,7 @@ export default function Export() {
         </Link>
         <button
           onClick={handleDownload}
-          className="btn-shine inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
         >
           <svg
             className="h-4 w-4"
