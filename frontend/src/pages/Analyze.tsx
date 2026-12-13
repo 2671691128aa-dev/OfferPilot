@@ -9,8 +9,10 @@ import StreamProgress from '../components/StreamProgress'
 import StreamCancel from '../components/StreamCancel'
 import CountUpNumber from '../components/CountUpNumber'
 import ErrorState from '../components/ErrorState'
+import { CheckCircleIcon, CircleDashedIcon } from '@phosphor-icons/react'
 
 type ViewMode = 'input' | 'streaming' | 'error' | 'result'
+const JD_LIMIT = 20000
 
 export default function Analyze() {
   const [jdText, setJdText] = useState('')
@@ -64,7 +66,7 @@ export default function Analyze() {
           : 'input'
 
   const handleAnalyze = () => {
-    if (!jdText.trim()) return
+    if (!jdText.trim() || jdText.length > JD_LIMIT || loadingProfile) return
     start({
       jd: jdText,
       userSkills: data.skills,
@@ -98,12 +100,13 @@ export default function Analyze() {
             value={jdText}
             onChange={(e) => setJdText(e.target.value)}
             rows={16}
+            maxLength={JD_LIMIT}
             placeholder="粘贴招聘岗位要求到这里..."
             className="mt-2 w-full rounded-xl border border-border bg-surface-warm/30 px-4 py-3 text-sm text-ink placeholder:text-ink-muted/40 transition-all duration-200 focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/15 focus:outline-none"
           />
           <div className="mt-4 flex items-center justify-between">
             <p className="text-xs text-ink-muted">
-              {jdText.length > 0 ? `已输入 ${jdText.length} 字` : '请粘贴岗位描述'}
+              {jdText.length.toLocaleString()} / {JD_LIMIT.toLocaleString()}
             </p>
             <button
               onClick={handleAnalyze}
@@ -170,7 +173,7 @@ export default function Analyze() {
                 </div>
                 <div>
                   <p className="text-xl font-bold text-ink">
-                    简历证据覆盖估算：
+                    AI 证据覆盖估算：
                     {progressive.fields.matchScore.value >= 80
                       ? '较充分'
                       : progressive.fields.matchScore.value >= 60
@@ -190,21 +193,14 @@ export default function Analyze() {
                     岗位要求技能
                   </h3>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    {progressive.fields.requiredSkills.value.map((skill) => {
-                      const userHas = data.skills.some(
-                        (s) => s.toLowerCase() === skill.toLowerCase(),
-                      )
-                      return (
-                        <div
-                          key={skill}
-                          className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm ${userHas ? 'bg-success/8 text-success' : 'bg-surface-warm text-ink-muted'}`}
-                        >
-                          <span>{userHas ? '✓' : '○'}</span>
-                          {skill}
-                          {userHas && <span className="ml-auto text-xs text-success">已掌握</span>}
-                        </div>
-                      )
-                    })}
+                    {[...new Set(progressive.fields.requiredSkills.value)].map((skill) => (
+                      <div
+                        key={skill}
+                        className="rounded-xl bg-surface-warm px-3 py-2.5 text-sm text-ink-muted"
+                      >
+                        {skill}
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -253,7 +249,7 @@ export default function Analyze() {
             )}
 
             {/* Skeleton placeholders */}
-            {!progressive.fields.matchScore?.value && !progressive.isComplete && (
+            {progressive.fields.matchScore?.value == null && !progressive.isComplete && (
               <div>
                 <div className="mb-2 h-3 w-16 rounded bg-border/60" />
                 <div className="h-3 w-3/4 rounded bg-border/40" />
@@ -304,7 +300,7 @@ export default function Analyze() {
                 </div>
                 <div>
                   <p className="text-xl font-bold text-ink">
-                    简历证据覆盖估算：
+                    AI 证据覆盖估算：
                     {result.matchScore >= 80
                       ? '较充分'
                       : result.matchScore >= 60
@@ -321,26 +317,7 @@ export default function Analyze() {
             )}
           </div>
 
-          <div className="mt-6 rounded-2xl border border-border bg-card p-6 shadow-sm">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-              岗位要求技能
-            </h3>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {result.requiredSkills.map((skill) => {
-                const userHas = data.skills.some((s) => s.toLowerCase() === skill.toLowerCase())
-                return (
-                  <div
-                    key={skill}
-                    className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm ${userHas ? 'bg-success/8 text-success' : 'bg-surface-warm text-ink-muted'}`}
-                  >
-                    <span>{userHas ? '✓' : '○'}</span>
-                    {skill}
-                    {userHas && <span className="ml-auto text-xs text-success">已掌握</span>}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          <KeywordCoverage result={result} />
 
           {result.advantages.length > 0 && (
             <div className="mt-6 rounded-2xl border border-border bg-card p-6 shadow-sm">
@@ -391,5 +368,64 @@ export default function Analyze() {
         </div>
       )}
     </div>
+  )
+}
+
+function KeywordCoverage({ result }: { result: AnalyzeResult }) {
+  const coverage = result.keywordCoverage
+  if (!coverage) {
+    return (
+      <section className="workspace-panel p-6">
+        <h3 className="text-base font-semibold text-ink">岗位要求技能</h3>
+        <p className="mt-2 text-sm text-ink-muted">
+          {[...new Set(result.requiredSkills)].join('、') || '未提取到明确技能'}
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="workspace-panel p-5 sm:p-6" aria-labelledby="keyword-coverage">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="keyword-coverage" className="text-base font-semibold text-ink">
+          岗位关键词核对
+        </h3>
+        {coverage.items.length > 0 && (
+          <p className="text-sm font-semibold text-primary tabular-nums">
+            已找到 {coverage.matched} / {coverage.items.length} 项
+          </p>
+        )}
+      </div>
+      <p className="mt-2 text-sm text-ink-muted">
+        {coverage.items.length > 0
+          ? '逐项核对招聘原文中的关键词，并标出它在你填写的技能或项目中的位置。'
+          : '暂未从招聘原文核实可逐项比对的关键词。'}
+      </p>
+      {coverage.items.length > 0 && (
+        <ul className="mt-4 divide-y divide-border border-y border-border">
+          {coverage.items.map(({ keyword, evidence }) => (
+            <li
+              key={keyword}
+              className="grid gap-1 py-3 text-sm sm:grid-cols-[1fr_1fr] sm:items-start"
+            >
+              <span className="flex min-w-0 items-center gap-2 font-medium break-words text-ink">
+                {evidence ? (
+                  <CheckCircleIcon aria-hidden className="size-4 shrink-0 text-success" />
+                ) : (
+                  <CircleDashedIcon aria-hidden className="size-4 shrink-0 text-ink-muted" />
+                )}
+                <span className="min-w-0">{keyword}</span>
+              </span>
+              <span className="pl-6 break-words text-ink-muted sm:pl-0">
+                {evidence
+                  ? (evidence.source === 'skill' ? '技能栏 · ' : '项目 · ') +
+                    (evidence.label || '未命名项目')
+                  : '简历中未找到关键词'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

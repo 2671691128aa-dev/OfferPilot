@@ -53,6 +53,13 @@ export interface AnalyzeResult {
   requiredSkills: string[]
   advantages: string[]
   gaps: string[]
+  keywordCoverage?: {
+    matched: number
+    items: Array<{
+      keyword: string
+      evidence: { source: 'skill' | 'project'; label: string } | null
+    }>
+  }
 }
 
 // ─── API Helpers ───

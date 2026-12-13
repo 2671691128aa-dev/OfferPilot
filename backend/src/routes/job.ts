@@ -3,7 +3,8 @@ import { analyzeJD } from '../services/aiService'
 import { buildJDPrompt } from '../prompts/jdPrompt'
 import { validateBody } from '../middleware/validateBody'
 import { analyzeJobRequestSchema, analyzeJobSchema } from '../schemas/ai'
-import { respondAIError, sendAIStream } from '../services/aiOutput'
+import { parseAIOutput, respondAIError, sendAIStream } from '../services/aiOutput'
+import { checkJobKeywords } from '../services/jobKeywordCoverage'
 
 const router = Router()
 
@@ -16,7 +17,8 @@ router.post('/analyze', async (req: Request, res: Response) => {
 
     const { system, user } = buildJDPrompt(jd, userSkills || [], candidate)
     const result = await analyzeJD(system, user)
-    const data = analyzeJobSchema.parse(JSON.parse(result))
+    const analysis = parseAIOutput(result, analyzeJobSchema)
+    const data = { ...analysis, keywordCoverage: checkJobKeywords(input, analysis.requiredSkills) }
 
     return res.json({ success: true, data })
   } catch (err: unknown) {
@@ -33,7 +35,10 @@ router.post('/analyze/stream', async (req: Request, res: Response) => {
 
     const { system, user } = buildJDPrompt(jd, userSkills || [], candidate)
 
-    await sendAIStream(res, system, user, analyzeJobSchema)
+    await sendAIStream(res, system, user, analyzeJobSchema, (analysis) => ({
+      ...analysis,
+      keywordCoverage: checkJobKeywords(input, analysis.requiredSkills),
+    }))
   } catch (err: unknown) {
     return respondAIError(res, 'job/analyze/stream', err)
   }

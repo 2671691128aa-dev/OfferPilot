@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { FileMdIcon } from '@phosphor-icons/react'
+import { buildResumeMarkdown } from '../utils/resumeMarkdown'
 import {
   loadResumeData,
   loadVersions,
@@ -179,6 +181,7 @@ export default function Export() {
   const [versions, setVersions] = useState<ResumeVersion[]>(() => loadVersions())
   const hasChosenTemplate = useRef(false)
   const [templateSyncNotice, setTemplateSyncNotice] = useState('')
+  const [printError, setPrintError] = useState('')
 
   useEffect(() => {
     fetchResumeData().then((serverData) => {
@@ -241,10 +244,11 @@ export default function Export() {
   }
 
   const handleDownload = () => {
+    setPrintError('')
     const html = buildPrintHTML(mergedData, selectedTemplate)
     const printWindow = window.open('', '_blank')
     if (!printWindow) {
-      alert('无法打开打印窗口，请检查浏览器是否阻止了弹窗。')
+      setPrintError('无法打开打印窗口。请允许此站点弹窗后重试。')
       return
     }
     printWindow.opener = null
@@ -255,6 +259,17 @@ export default function Export() {
     }, 200)
   }
 
+  const handleMarkdownDownload = () => {
+    const markdown = buildResumeMarkdown(mergedData)
+    const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    const filename = mergedData.profile.name.replace(/[<>:"/\\|?*\s]/g, '_').slice(0, 80)
+    link.download = (filename || 'OfferPilot') + '-简历.md'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   const hasAIData = latestAI !== null
 
   return (
@@ -262,7 +277,7 @@ export default function Export() {
       {/* 页面标题 */}
       <header className="workspace-heading">
         <h1>导出简历</h1>
-        <p>选择模板后打开浏览器打印窗口，再选择“另存为 PDF”保存文件。</p>
+        <p>按模板打印为 PDF，或下载可继续编辑的 Markdown 文件。</p>
       </header>
 
       {!hasAIData && (
@@ -341,10 +356,15 @@ export default function Export() {
       </div>
 
       {/* 操作按钮 */}
-      <div className="mt-10 flex items-center justify-between">
+      {printError && (
+        <p role="alert" className="mt-6 text-sm text-error">
+          {printError}
+        </p>
+      )}
+      <div className="mt-10 flex flex-wrap items-center gap-3">
         <Link
           to="/resume"
-          className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-medium text-ink-muted transition hover:bg-card"
+          className="mr-auto inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-medium text-ink-muted transition hover:bg-card"
         >
           <svg
             className="h-4 w-4"
@@ -361,6 +381,14 @@ export default function Export() {
           </svg>
           返回简历预览
         </Link>
+        <button
+          type="button"
+          onClick={handleMarkdownDownload}
+          className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-medium text-ink transition hover:bg-card"
+        >
+          <FileMdIcon aria-hidden className="size-4" />
+          下载 Markdown
+        </button>
         <button
           onClick={handleDownload}
           className="inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"

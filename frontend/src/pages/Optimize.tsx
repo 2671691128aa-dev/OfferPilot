@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { UploadSimpleIcon } from '@phosphor-icons/react'
 import { loadResumeData, type ResumeFormData } from '../utils/storage'
 import { fetchResumeData } from '../services/resumeData'
 import { STREAM_ENDPOINTS, type OptimizeResult } from '../services/api'
@@ -48,6 +49,7 @@ function buildResumeText(data: ResumeFormData): string {
 }
 
 type ViewMode = 'input' | 'streaming' | 'error' | 'result'
+const RESUME_TEXT_LIMIT = 30000
 
 export default function Optimize() {
   const [storedData, setStoredData] = useState<ResumeFormData>(() => loadResumeData())
@@ -55,12 +57,20 @@ export default function Optimize() {
   const generatedText = hasStoredData ? buildResumeText(storedData) : ''
 
   const [resumeText, setResumeText] = useState(generatedText)
+  const [importing, setImporting] = useState(false)
+  const [importNotice, setImportNotice] = useState('')
+  const [importError, setImportError] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+  const editedText = useRef(false)
+  const tooLong = resumeText.trim().length > RESUME_TEXT_LIMIT
 
   useEffect(() => {
     fetchResumeData().then((serverData) => {
       if (!serverData) return
       setStoredData(serverData)
-      setResumeText((current) => (current.trim() ? current : buildResumeText(serverData)))
+      if (!editedText.current) {
+        setResumeText((current) => (current.trim() ? current : buildResumeText(serverData)))
+      }
     })
   }, [])
 
@@ -103,7 +113,7 @@ export default function Optimize() {
           : 'input'
 
   const handleAnalyze = () => {
-    if (!resumeText.trim()) return
+    if (!resumeText.trim() || tooLong || importing) return
     start({ resumeText, targetRole: storedData.targetRole || undefined })
   }
 
@@ -112,7 +122,31 @@ export default function Optimize() {
   }
 
   const handleLoadStored = () => {
+    editedText.current = true
+    setImportNotice('')
+    setImportError('')
     setResumeText(generatedText)
+  }
+
+  const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+
+    editedText.current = true
+    setImporting(true)
+    setImportNotice('正在读取简历文件…')
+    setImportError('')
+    try {
+      const { readResumeFile } = await import('../utils/readResumeFile')
+      setResumeText(await readResumeFile(file, RESUME_TEXT_LIMIT))
+      setImportNotice('已读取「' + file.name + '」。请核对文字顺序和内容，再开始分析。')
+    } catch (error) {
+      setImportNotice('')
+      setImportError(error instanceof Error ? error.message : '文件读取失败，请重试。')
+    } finally {
+      setImporting(false)
+    }
   }
 
   const scoreLabel = (score: number) =>
@@ -123,7 +157,7 @@ export default function Optimize() {
       {/* 页眉 */}
       <header className="workspace-heading">
         <h1>简历优化</h1>
-        <p>粘贴简历，检查内容完整度、岗位关键词和项目表达。</p>
+        <p>导入或粘贴已有简历，检查内容完整度、岗位关键词和项目表达。</p>
       </header>
 
       {currentView === 'input' && (
@@ -133,6 +167,7 @@ export default function Optimize() {
               <p className="text-sm text-primary/80">检测到已保存的简历数据，可以直接使用。</p>
               <button
                 onClick={handleLoadStored}
+                disabled={importing}
                 className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-dark"
               >
                 使用已保存的简历
@@ -140,21 +175,69 @@ export default function Optimize() {
             </div>
           )}
 
-          <label className="block text-sm font-semibold text-ink">简历内容</label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label htmlFor="resume-text" className="text-sm font-semibold text-ink">
+              简历内容
+            </label>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+              onChange={handleImport}
+              hidden
+            />
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              disabled={importing}
+              aria-describedby="resume-file-help"
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-ink transition hover:bg-surface-warm disabled:opacity-50"
+            >
+              <UploadSimpleIcon aria-hidden className="size-4" />
+              导入文件
+            </button>
+          </div>
+          <p id="resume-file-help" className="mt-2 text-xs text-ink-muted">
+            支持文字版 PDF、TXT、Markdown，最大 10 MB。在浏览器读取，点击开始分析时发送文字。
+          </p>
+          {importNotice && (
+            <p role="status" className="mt-2 text-sm break-words text-ink-muted">
+              {importNotice}
+            </p>
+          )}
+          {importError && (
+            <p role="alert" className="mt-2 text-sm text-error">
+              {importError}
+            </p>
+          )}
           <textarea
+            id="resume-text"
             value={resumeText}
-            onChange={(e) => setResumeText(e.target.value)}
+            onChange={(e) => {
+              editedText.current = true
+              setImportNotice('')
+              setImportError('')
+              setResumeText(e.target.value)
+            }}
+            readOnly={importing}
+            aria-invalid={tooLong}
+            aria-describedby={tooLong ? 'resume-text-limit' : undefined}
             rows={16}
             placeholder="粘贴你的简历内容到这里..."
             className="mt-2 w-full rounded-xl border border-border bg-surface-warm/30 px-4 py-3 text-sm text-ink placeholder:text-ink-muted/40 transition-all duration-200 focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/15 focus:outline-none"
           />
           <div className="mt-4 flex items-center justify-between">
-            <p className="text-xs text-ink-muted">
-              {resumeText.length > 0 ? `已输入 ${resumeText.length} 字` : '请输入简历内容'}
+            <p
+              id="resume-text-limit"
+              className={tooLong ? 'text-xs text-error' : 'text-xs text-ink-muted'}
+            >
+              {tooLong
+                ? '请将简历缩短至 30,000 字以内。'
+                : resumeText.trim().length.toLocaleString() + ' / 30,000'}
             </p>
             <button
               onClick={handleAnalyze}
-              disabled={!resumeText.trim()}
+              disabled={!resumeText.trim() || importing || tooLong}
               className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
             >
               <svg
@@ -170,7 +253,7 @@ export default function Optimize() {
                   d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"
                 />
               </svg>
-              AI 分析
+              开始分析
             </button>
           </div>
         </div>
