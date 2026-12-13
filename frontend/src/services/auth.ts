@@ -1,4 +1,5 @@
-const TOKEN_KEY = 'offerpilot_token'
+import { clearUserStorage, migrateLegacyStorage } from '../utils/storage'
+
 const USER_KEY = 'offerpilot_auth_user'
 
 interface AuthUser {
@@ -7,12 +8,7 @@ interface AuthUser {
 }
 
 interface AuthResponse {
-  token: string
   user: AuthUser
-}
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
 }
 
 export function getUser(): AuthUser | null {
@@ -25,7 +21,11 @@ export function getUser(): AuthUser | null {
 }
 
 export function isAuthenticated(): boolean {
-  return !!getToken()
+  return !!getUser()
+}
+
+export function clearAuthUser(): void {
+  localStorage.removeItem(USER_KEY)
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
@@ -34,6 +34,7 @@ export async function login(username: string, password: string): Promise<AuthRes
   const res = await fetch(`${API_BASE}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify({ username, password }),
   })
 
@@ -43,8 +44,7 @@ export async function login(username: string, password: string): Promise<AuthRes
   }
 
   const data = json.data as AuthResponse
-  localStorage.setItem(TOKEN_KEY, data.token)
-  localStorage.setItem(USER_KEY, JSON.stringify(data.user))
+  storeAuthUser(data.user)
   return data
 }
 
@@ -52,6 +52,7 @@ export async function register(username: string, password: string): Promise<Auth
   const res = await fetch(`${API_BASE}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify({ username, password }),
   })
 
@@ -61,12 +62,73 @@ export async function register(username: string, password: string): Promise<Auth
   }
 
   const data = json.data as AuthResponse
-  localStorage.setItem(TOKEN_KEY, data.token)
-  localStorage.setItem(USER_KEY, JSON.stringify(data.user))
+  storeAuthUser(data.user)
   return data
 }
 
-export function logout(): void {
-  localStorage.removeItem(TOKEN_KEY)
-  localStorage.removeItem(USER_KEY)
+function storeAuthUser(user: AuthUser): void {
+  if (getUser()?.id === user.id && localStorage.getItem('offerpilot_token')) {
+    try {
+      migrateLegacyStorage(user.id)
+    } catch {
+      // Local cache migration must not block sign-in.
+    }
+  }
+  localStorage.removeItem('offerpilot_token')
+  localStorage.setItem(USER_KEY, JSON.stringify(user))
+}
+
+export function reportUnauthorized(response: Response): void {
+  if (response.status !== 401) return
+  const previousUser = getUser()
+  if (previousUser && localStorage.getItem('offerpilot_token')) {
+    try {
+      migrateLegacyStorage(previousUser.id)
+    } catch {
+      // Leave the legacy cache available if storage is temporarily full.
+    }
+    localStorage.removeItem('offerpilot_token')
+  }
+  clearAuthUser()
+  window.dispatchEvent(new Event('offerpilot:unauthorized'))
+}
+
+export async function logout(): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/auth/logout`, {
+    method: 'POST',
+    credentials: 'include',
+  })
+  if (!response.ok) throw new Error('退出失败，请稍后重试')
+  localStorage.removeItem('offerpilot_token')
+  clearAuthUser()
+}
+
+async function accountRequest(path: string, body: Record<string, string>): Promise<void> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.success) throw new Error(json.message || '账号操作失败')
+}
+
+export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  return accountRequest('/api/auth/password', { currentPassword, newPassword })
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  const user = getUser()
+  if (!user) throw new Error('请重新登录后再试')
+  const res = await fetch(`${API_BASE}/api/auth/account`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ password }),
+  })
+  const json = await res.json()
+  if (!res.ok || !json.success) throw new Error(json.message || '账号删除失败')
+  clearUserStorage(user.id)
+  clearAuthUser()
 }

@@ -1,16 +1,17 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   loadResumeData,
   clearResumeData,
   loadVersions,
   saveVersion,
+  replaceVersions,
   type ResumeFormData,
   type ResumeVersion,
 } from '../utils/storage'
 import {
   fetchResumeData,
-  saveResumeDataToServer,
+  clearResumeDataOnServer,
   fetchVersions as fetchVersionsFromServer,
   saveVersionToServer,
   deleteVersionFromServer,
@@ -33,8 +34,11 @@ import ScoreBar from '../components/ScoreBar'
 
 export default function Resume() {
   const navigate = useNavigate()
+  const { state: navigationState } = useLocation()
+  const generateOnOpen = navigationState?.generate === true
   const [data, setData] = useState<ResumeFormData>(() => loadResumeData())
   const [loadingData, setLoadingData] = useState(true)
+  const autoStarted = useRef(false)
   const hasProfile = data.profile.name.trim() !== ''
 
   // Load data from server on mount
@@ -76,36 +80,67 @@ export default function Resume() {
   ]
 
   // Editable AI content state
-  const [editedResult, setEditedResult] = useState<GeneratedResume | null>(null)
+  const [editedResult, setEditedResult] = useState<GeneratedResume | null>(
+    () => loadVersions()[0]?.data ?? null,
+  )
   const [versions, setVersions] = useState<ResumeVersion[]>(() => loadVersions())
-  const [activeVersionId, setActiveVersionId] = useState<string | null>(null)
+  const [versionsLoaded, setVersionsLoaded] = useState(false)
+  const [activeVersionId, setActiveVersionId] = useState<string | null>(
+    () => loadVersions()[0]?.id ?? null,
+  )
   const [editDirty, setEditDirty] = useState(false)
   const [saveFlash, setSaveFlash] = useState(false)
   const [showBreakdown, setShowBreakdown] = useState(false)
+  const [syncNotice, setSyncNotice] = useState('')
 
   // Load versions from server on mount
   useEffect(() => {
     fetchVersionsFromServer()
       .then((serverVersions) => {
-        if (serverVersions.length > 0) setVersions(serverVersions)
+        if (serverVersions.length > 0) {
+          const merged = [
+            ...serverVersions,
+            ...loadVersions().filter((version) => version.id.startsWith('v_')),
+          ]
+            .sort((first, second) => second.timestamp - first.timestamp)
+            .slice(0, 10)
+          setVersions(merged)
+          replaceVersions(merged)
+          setEditedResult(merged[0].data)
+          setActiveVersionId(merged[0].id)
+        }
       })
-      .catch(() => {})
+      .finally(() => setVersionsLoaded(true))
   }, [])
 
   // Current displayed result
   const displayResult = editedResult ?? aiResult
 
+  const syncVersion = useCallback(async (version: ResumeVersion) => {
+    setSyncNotice('正在同步简历版本…')
+    try {
+      const saved = await saveVersionToServer(version.label, version.data)
+      const updated = loadVersions().map((item) => (item.id === version.id ? saved : item))
+      replaceVersions(updated)
+      setVersions(updated)
+      setActiveVersionId((id) => (id === version.id ? saved.id : id))
+      setSyncNotice('简历版本已同步到账号。')
+    } catch {
+      setSyncNotice('版本已保存在当前设备，但没有同步到账号。请检查网络后重试。')
+    }
+  }, [])
+
   // When AI finishes, save as first version
   useEffect(() => {
-    if (status === 'done' && aiResult && !editedResult) {
+    if (status === 'done' && aiResult) {
       // Save locally for immediate feedback
       const localVersion = saveVersion({ label: 'AI 生成 v1', data: aiResult })
       setActiveVersionId(localVersion.id)
       setVersions((prev) => [localVersion, ...prev])
       // Sync to server
-      saveVersionToServer('AI 生成 v1', aiResult).catch(() => {})
+      void syncVersion(localVersion)
     }
-  }, [status, aiResult, editedResult])
+  }, [status, aiResult, syncVersion])
 
   const startGeneration = useCallback(() => {
     setEditedResult(null)
@@ -123,23 +158,39 @@ export default function Resume() {
   }, [data, start])
 
   useEffect(() => {
-    if (hasProfile) startGeneration()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    if (
+      !loadingData &&
+      versionsLoaded &&
+      (generateOnOpen || !displayResult) &&
+      hasProfile &&
+      status === 'idle' &&
+      !autoStarted.current
+    ) {
+      autoStarted.current = true
+      startGeneration()
+    }
+  }, [
+    displayResult,
+    generateOnOpen,
+    hasProfile,
+    loadingData,
+    startGeneration,
+    status,
+    versionsLoaded,
+  ])
 
   const handleRetry = startGeneration
 
   const handleClearData = async () => {
     if (window.confirm('确定要清除所有简历数据吗？此操作不可恢复。')) {
-      clearResumeData()
-      // Best-effort server clear
-      await saveResumeDataToServer({
-        profile: { name: '', email: '', location: '' },
-        education: { school: '', major: '', degree: '', startDate: '', endDate: '' },
-        skills: [],
-        projects: [],
-        targetRole: '',
-      }).catch(() => {})
-      navigate('/create')
+      try {
+        await clearResumeDataOnServer()
+        clearResumeData()
+        setVersions([])
+        navigate('/create')
+      } catch {
+        window.alert('云端数据未能清除，请检查网络后重试。')
+      }
     }
   }
 
@@ -180,7 +231,7 @@ export default function Resume() {
     setSaveFlash(true)
     setTimeout(() => setSaveFlash(false), 2000)
     // Sync to server
-    saveVersionToServer(localVersion.label, displayResult).catch(() => {})
+    void syncVersion(localVersion)
   }
 
   const handleSelectVersion = (v: ResumeVersion) => {
@@ -189,14 +240,20 @@ export default function Resume() {
     setEditDirty(false)
   }
 
-  const handleDeleteVersion = (id: string) => {
-    // Delete locally
-    const filtered = loadVersions().filter((v) => v.id !== id)
-    localStorage.setItem('offerpilot_versions', JSON.stringify(filtered))
-    setVersions(filtered)
-    if (id === activeVersionId) setActiveVersionId(null)
-    // Sync to server
-    deleteVersionFromServer(id).catch(() => {})
+  const handleDeleteVersion = async (id: string) => {
+    try {
+      if (!id.startsWith('v_')) await deleteVersionFromServer(id)
+      const filtered = loadVersions().filter((v) => v.id !== id)
+      replaceVersions(filtered)
+      setVersions(filtered)
+      if (id === activeVersionId) {
+        setActiveVersionId(null)
+        setEditedResult(null)
+      }
+      setSyncNotice('简历版本已删除。')
+    } catch {
+      setSyncNotice('版本没有删除，请检查网络后重试。')
+    }
   }
 
   const handleRemoveSkill = (skill: string) => {
@@ -409,13 +466,21 @@ export default function Resume() {
     )
   }
 
-  if (status === 'idle') {
+  if (status === 'idle' && !displayResult) {
     return (
       <div className="mx-auto max-w-6xl px-6 py-10">
         <div className="mb-6">
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">AI 简历</p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">AI 简历预览</h1>
         </div>
+        {syncNotice && (
+          <p
+            className="mb-5 rounded-lg bg-primary/5 px-4 py-3 text-sm text-ink-muted"
+            role="status"
+          >
+            {syncNotice}
+          </p>
+        )}
         <div className="mt-8 rounded-2xl border border-border bg-card p-12 text-center shadow-lg shadow-border/20">
           <button
             onClick={handleRetry}
@@ -439,6 +504,11 @@ export default function Resume() {
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10">
+      {syncNotice && (
+        <p className="mb-5 text-sm text-ink-muted" role="status">
+          {syncNotice}
+        </p>
+      )}
       {/* Header */}
       <div className="mb-10">
         <p className="text-xs font-semibold uppercase tracking-widest text-primary">AI 简历</p>
@@ -542,6 +612,7 @@ export default function Resume() {
             </button>
             <Link
               to="/export"
+              state={{ resume: displayResult }}
               className="btn-shine inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark"
             >
               <svg
@@ -761,7 +832,7 @@ export default function Resume() {
             <div className="card-hover-lift rounded-2xl border border-border/80 bg-gradient-to-b from-card to-surface-warm/30 p-6 shadow-lg shadow-border/10">
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  简历评分
+                  内容检查分
                 </h3>
                 <svg
                   className="h-4 w-4 text-primary/60"
@@ -777,6 +848,9 @@ export default function Resume() {
                   />
                 </svg>
               </div>
+              <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                此分数记录生成时的内容检查结果。手动编辑后可重新生成以更新检查结果。
+              </p>
               <div className="mt-5 flex items-center gap-4">
                 <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-2xl font-extrabold text-white shadow-xl shadow-primary/25">
                   {score}
@@ -793,7 +867,7 @@ export default function Resume() {
               {dimensions && (
                 <div className="mt-5 space-y-3">
                   <ScoreBar label="内容完整度" score={dimensions.contentCompleteness} />
-                  <ScoreBar label="岗位匹配度" score={dimensions.jobMatch} />
+                  <ScoreBar label="岗位关键词覆盖估算" score={dimensions.jobMatch} />
                   <ScoreBar label="关键词覆盖" score={dimensions.keywordCoverage} />
                 </div>
               )}

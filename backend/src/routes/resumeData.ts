@@ -1,8 +1,35 @@
 import { Router, Response } from 'express'
 import { supabase } from '../lib/supabase'
 import { AuthRequest } from '../middleware/authMiddleware'
+import { validateBody } from '../middleware/validateBody'
+import {
+  savePreferenceSchema,
+  saveResumeDataSchema,
+  saveResumeVersionSchema,
+} from '../schemas/resumeData'
 
 const router = Router()
+
+// DELETE /api/resume/data — 删除当前账号的简历、版本和偏好
+router.delete('/data', async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user!.userId
+    const tables = ['resume_versions', 'user_preferences', 'resumes'] as const
+
+    for (const table of tables) {
+      const { error } = await supabase.from(table).delete().eq('user_id', userId)
+      if (error) {
+        console.error(`[resumeData/clear:${table}]`, error)
+        return res.status(500).json({ success: false, message: '清除云端简历数据失败，请重试' })
+      }
+    }
+
+    return res.json({ success: true, data: { message: '简历数据已清除' } })
+  } catch (err: unknown) {
+    console.error('[resumeData/clear]', err)
+    return res.status(500).json({ success: false, message: '清除云端简历数据失败，请重试' })
+  }
+})
 
 // GET /api/resume/data — 读取当前用户的简历表单数据
 router.get('/data', async (req: AuthRequest, res: Response) => {
@@ -44,8 +71,10 @@ router.get('/data', async (req: AuthRequest, res: Response) => {
 // POST /api/resume/data — 保存/更新简历表单数据
 router.post('/data', async (req: AuthRequest, res: Response) => {
   try {
+    const input = validateBody(req, res, saveResumeDataSchema)
+    if (!input) return
     const userId = req.user!.userId
-    const { profile, education, skills, projects, targetRole } = req.body
+    const { profile, education, skills, projects, targetRole } = input
 
     const { error } = await supabase.from('resumes').upsert(
       {
@@ -110,28 +139,10 @@ router.get('/versions', async (req: AuthRequest, res: Response) => {
 // POST /api/resume/versions — 保存新版本
 router.post('/versions', async (req: AuthRequest, res: Response) => {
   try {
+    const input = validateBody(req, res, saveResumeVersionSchema)
+    if (!input) return
     const userId = req.user!.userId
-    const { label, data: versionData } = req.body
-
-    // Cap at 10 versions
-    const { count } = await supabase
-      .from('resume_versions')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', userId)
-
-    if (count && count >= 10) {
-      const { data: oldest } = await supabase
-        .from('resume_versions')
-        .select('id')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .single()
-
-      if (oldest) {
-        await supabase.from('resume_versions').delete().eq('id', oldest.id)
-      }
-    }
+    const { label, data: versionData } = input
 
     const { data: newVersion, error } = await supabase
       .from('resume_versions')
@@ -142,6 +153,26 @@ router.post('/versions', async (req: AuthRequest, res: Response) => {
     if (error) {
       console.error('[resumeData/saveVersion]', error)
       return res.status(500).json({ success: false, message: '保存版本失败' })
+    }
+
+    const { data: overflow, error: listError } = await supabase
+      .from('resume_versions')
+      .select('id')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(10, 109)
+    if (listError) console.error('[resumeData/trimVersions]', listError.code)
+    if (overflow?.length) {
+      const { error: trimError } = await supabase
+        .from('resume_versions')
+        .delete()
+        .eq('user_id', userId)
+        .in(
+          'id',
+          overflow.map((version) => version.id),
+        )
+      if (trimError) console.error('[resumeData/trimVersions]', trimError.code)
     }
 
     const version = {
@@ -214,8 +245,10 @@ router.get('/preferences', async (req: AuthRequest, res: Response) => {
 // POST /api/resume/preferences — 更新偏好
 router.post('/preferences', async (req: AuthRequest, res: Response) => {
   try {
+    const input = validateBody(req, res, savePreferenceSchema)
+    if (!input) return
     const userId = req.user!.userId
-    const { template } = req.body
+    const { template } = input
 
     const { error } = await supabase
       .from('user_preferences')

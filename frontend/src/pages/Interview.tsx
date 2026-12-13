@@ -1,6 +1,7 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { loadResumeData } from '../utils/storage'
+import { loadResumeData, type ResumeFormData } from '../utils/storage'
+import { fetchResumeData } from '../services/resumeData'
 import {
   fetchInterviewQuestions,
   STREAM_ENDPOINTS,
@@ -20,7 +21,7 @@ import CountUpNumber from '../components/CountUpNumber'
 type InterviewPhase = 'setup' | 'loading' | 'questioning' | 'report' | 'error'
 
 export default function Interview() {
-  const data = loadResumeData()
+  const [data, setData] = useState<ResumeFormData>(() => loadResumeData())
   const hasProfile = data.profile.name.trim() !== ''
 
   const [phase, setPhase] = useState<InterviewPhase>('setup')
@@ -31,6 +32,14 @@ export default function Interview() {
   const [currentInput, setCurrentInput] = useState('')
   const [report, setReport] = useState<InterviewReport | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
+
+  useEffect(() => {
+    fetchResumeData().then((serverData) => {
+      if (!serverData) return
+      setData(serverData)
+      setTargetRole((current) => (current.trim() ? current : serverData.targetRole))
+    })
+  }, [])
 
   // Streams
   const evalStream = useStream<InterviewFeedback>(STREAM_ENDPOINTS.interviewEvaluate)
@@ -96,7 +105,7 @@ export default function Interview() {
       feedback: null,
     }
 
-    setAnswers((prev) => [...prev, newAnswer])
+    setAnswers((prev) => [...prev.filter((answer) => answer.questionId !== question.id), newAnswer])
 
     // Start evaluation stream
     evalStream.start({
@@ -108,54 +117,32 @@ export default function Interview() {
   }, [currentInput, currentQ, questions, targetRole, evalStream])
 
   // When eval stream finishes, save feedback and move to next question
-  const handleNextQuestion = useCallback(() => {
-    // Save feedback from eval stream
-    if (evalStream.data) {
-      setAnswers((prev) => {
-        const updated = [...prev]
-        if (updated.length > 0) {
-          updated[updated.length - 1] = {
-            ...updated[updated.length - 1],
-            feedback: evalStream.data,
-          }
-        }
-        return updated
-      })
-    }
-
-    // Reset eval stream so previous feedback doesn't linger
+  const handleNextQuestion = () => {
+    const feedback = evalStream.data
+    if (!feedback) return
+    const updatedAnswers = answers.map((answer) =>
+      answer.questionId === questions[currentQ].id ? { ...answer, feedback } : answer,
+    )
+    setAnswers(updatedAnswers)
     evalStream.reset()
 
     const nextQ = currentQ + 1
     if (nextQ >= questions.length) {
-      // All questions answered — generate report
-      const finalAnswers = answers.map((a, i) => ({
-        questionId: a.questionId,
-        score: i < answers.length - 1 ? (a.feedback?.score ?? 0) : (evalStream.data?.score ?? 0),
-      }))
-
-      // Include the last answer if it hasn't been added yet
-      if (finalAnswers.length < questions.length) {
-        const lastAnswer = answers[answers.length - 1]
-        if (lastAnswer) {
-          finalAnswers.push({
-            questionId: lastAnswer.questionId,
-            score: evalStream.data?.score ?? 0,
-          })
-        }
-      }
-
       reportStream.start({
         targetRole,
         questions: questions.map((q) => ({ id: q.id, category: q.category, question: q.question })),
-        answers: finalAnswers,
+        answers: updatedAnswers.map((answer) => ({
+          questionId: answer.questionId,
+          answer: answer.userAnswer,
+          score: answer.feedback?.score ?? 0,
+        })),
       })
       setPhase('report')
     } else {
       setCurrentQ(nextQ)
       setCurrentInput('')
     }
-  }, [currentQ, questions, answers, evalStream.data, reportStream, targetRole])
+  }
 
   const handleRetake = useCallback(() => {
     setPhase('setup')
@@ -501,6 +488,11 @@ export default function Interview() {
       </div>
 
       {/* Feedback section */}
+      {evalStream.status === 'error' && (
+        <p className="mt-4 text-sm text-error" role="alert">
+          {evalStream.errorMsg}
+        </p>
+      )}
       {showFeedback && (
         <div className="mt-6">
           {isEvalStreaming && (

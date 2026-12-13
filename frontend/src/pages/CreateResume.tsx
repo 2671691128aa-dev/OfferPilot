@@ -1,11 +1,18 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { resumeFormSchema, type ResumeFormValues } from '../schemas/resumeSchema'
 import { DEFAULT_FORM_DATA } from '../types/resume'
-import { STORAGE_KEYS, removeStorageItem, saveResumeData, loadResumeData } from '../utils/storage'
+import {
+  STORAGE_KEYS,
+  getStorageItem,
+  removeStorageItem,
+  saveResumeData,
+  loadResumeData,
+} from '../utils/storage'
 import { saveResumeDataToServer, fetchResumeData } from '../services/resumeData'
+import { optimizeProjectDescription } from '../services/api'
 import { useFormPersist } from '../hooks/useFormPersist'
 import StepProgress from '../components/StepProgress'
 
@@ -50,16 +57,25 @@ export default function CreateResume() {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [skillInput, setSkillInput] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [optimizingProject, setOptimizingProject] = useState<number | null>(null)
+  const [projectSuggestion, setProjectSuggestion] = useState<{
+    index: number
+    source: ResumeFormValues['projects'][number]
+    text: string
+  } | null>(null)
+  const [projectError, setProjectError] = useState('')
+  const [hasLocalDraft] = useState(() => Boolean(getStorageItem(STORAGE_KEYS.FORM_DRAFT)))
 
   /** react-hook-form 实例，集成 Zod 校验 */
   const {
+    control,
     register,
     handleSubmit,
-    watch,
     setValue,
     getValues,
     trigger,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<ResumeFormValues>({
     resolver: zodResolver(resumeFormSchema),
     defaultValues: DEFAULT_FORM_DATA,
@@ -67,69 +83,60 @@ export default function CreateResume() {
   })
 
   /** 监听全部表单值，用于防抖持久化 */
-  const watchedValues = watch()
+  const watchedValues = useWatch({ control }) as ResumeFormValues
 
   /** 防抖持久化：500ms 后写入 LocalStorage */
   useFormPersist(watchedValues, setValue, STORAGE_KEYS.FORM_DRAFT)
 
   // Load data from server on mount
   useEffect(() => {
+    if (hasLocalDraft) return
+    let active = true
     fetchResumeData()
       .then((serverData) => {
-        if (serverData && serverData.profile?.name) {
+        if (!active || getValues('profile.name')) return
+        const resumeData = serverData?.profile?.name ? serverData : loadResumeData()
+        if (resumeData.profile.name) {
           setValue('profile', {
-            name: serverData.profile.name,
-            email: serverData.profile.email,
-            location: serverData.profile.location || '',
+            name: resumeData.profile.name,
+            email: resumeData.profile.email,
+            location: resumeData.profile.location || '',
           })
-          if (serverData.education?.school) {
+          if (resumeData.education?.school) {
             setValue('education', {
-              school: serverData.education.school,
-              major: serverData.education.major || '',
-              degree: serverData.education.degree || '',
-              startDate: serverData.education.startDate || '',
-              endDate: serverData.education.endDate || '',
+              school: resumeData.education.school,
+              major: resumeData.education.major || '',
+              degree: resumeData.education.degree || '',
+              startDate: resumeData.education.startDate || '',
+              endDate: resumeData.education.endDate || '',
             })
           }
-          if (serverData.skills?.length) {
-            setValue('skills', serverData.skills)
+          if (resumeData.skills?.length) {
+            setValue('skills', resumeData.skills)
           }
-          if (serverData.projects?.length) {
+          if (resumeData.projects?.length) {
             setValue(
               'projects',
-              serverData.projects.map(
+              resumeData.projects.map(
                 (p: { name: string; description: string; technology?: string; role?: string }) => ({
                   name: p.name,
                   description: p.description || '',
                   technology: p.technology || '',
+                  role: p.role || '',
                 }),
               ),
             )
           }
-          if (serverData.targetRole) {
-            setValue('targetRole', serverData.targetRole)
+          if (resumeData.targetRole) {
+            setValue('targetRole', resumeData.targetRole)
           }
         }
       })
-      .catch(() => {
-        // Fallback to localStorage
-        const localData = loadResumeData()
-        if (localData.profile.name) {
-          setValue('profile', localData.profile)
-          setValue('education', localData.education)
-          setValue('skills', localData.skills)
-          setValue(
-            'projects',
-            localData.projects.map((p) => ({
-              name: p.name,
-              description: p.description,
-              technology: p.technology,
-            })),
-          )
-          setValue('targetRole', localData.targetRole)
-        }
-      })
-  }, [setValue])
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [getValues, hasLocalDraft, setValue])
 
   /** 输入框样式：有错误时显示红色边框 */
   const inputClass = (fieldPath: string) =>
@@ -158,19 +165,51 @@ export default function CreateResume() {
   /** 添加项目 */
   const addProject = () => {
     const currentProjects = getValues('projects') || []
-    setValue('projects', [...currentProjects, { name: '', description: '', technology: '' }], {
-      shouldDirty: true,
-    })
+    setValue(
+      'projects',
+      [...currentProjects, { name: '', description: '', technology: '', role: '' }],
+      {
+        shouldDirty: true,
+      },
+    )
   }
 
   /** 删除项目 */
   const removeProject = (index: number) => {
+    setProjectSuggestion(null)
     const currentProjects = getValues('projects') || []
     setValue(
       'projects',
       currentProjects.filter((_, i) => i !== index),
       { shouldDirty: true },
     )
+  }
+
+  const suggestProjectDescription = async (index: number) => {
+    const source = { ...getValues('projects')[index] }
+    setOptimizingProject(index)
+    setProjectSuggestion(null)
+    setProjectError('')
+    try {
+      const { optimizedDescription } = await optimizeProjectDescription(source)
+      setProjectSuggestion({ index, source, text: optimizedDescription })
+    } catch (error) {
+      setProjectError(error instanceof Error ? error.message : '项目改写失败，请重试')
+    } finally {
+      setOptimizingProject(null)
+    }
+  }
+
+  const applyProjectSuggestion = () => {
+    if (!projectSuggestion) return
+    const { index, source, text } = projectSuggestion
+    const current = getValues('projects')[index]
+    if (!current || JSON.stringify(current) !== JSON.stringify(source)) {
+      setProjectError('项目内容已经修改，请重新生成建议。')
+    } else {
+      setValue(`projects.${index}.description`, text, { shouldDirty: true })
+    }
+    setProjectSuggestion(null)
   }
 
   /** 上一步 */
@@ -189,6 +228,7 @@ export default function CreateResume() {
 
   /** 最终提交：校验通过后保存数据并跳转 */
   const onSubmit = async (data: ResumeFormValues) => {
+    setSaveError('')
     const resumeData = {
       profile: {
         name: data.profile.name,
@@ -207,20 +247,24 @@ export default function CreateResume() {
         name: p.name,
         description: p.description || '',
         technology: p.technology || '',
-        role: '',
+        role: p.role || '',
       })),
       targetRole: data.targetRole,
     }
 
     // Save locally for immediate feedback
     saveResumeData(resumeData)
-    // Sync to server (best-effort)
-    saveResumeDataToServer(resumeData).catch(() => {})
+    // Sync to the account before leaving the form so a failed save is visible.
+    try {
+      await saveResumeDataToServer(resumeData)
+    } catch {
+      setSaveError('云端同步失败，草稿仍保存在当前设备。请重试保存。')
+      return
+    }
 
-    // 清除草稿
     removeStorageItem(STORAGE_KEYS.FORM_DRAFT)
 
-    navigate('/resume')
+    navigate('/resume', { state: { generate: true } })
   }
 
   /** 获取当前步骤对应的表单字段路径 */
@@ -257,6 +301,11 @@ export default function CreateResume() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)}>
+        {saveError && (
+          <p role="alert" className="mb-4 text-sm text-error">
+            {saveError}
+          </p>
+        )}
         <div className="grid gap-10 lg:grid-cols-[240px_1fr]">
           {/* 左侧：步骤进度（桌面端） */}
           <div className="hidden lg:block">
@@ -546,6 +595,11 @@ export default function CreateResume() {
                     </div>
                   )}
 
+                  {projectError && (
+                    <p role="alert" className="mt-3 text-sm text-error">
+                      {projectError}
+                    </p>
+                  )}
                   <div className="mt-4 space-y-4">
                     {(watchedValues.projects || []).map((project, index) => (
                       <div
@@ -629,6 +683,55 @@ export default function CreateResume() {
                               }
                             />
                           </div>
+                          {/* 个人职责 */}
+                          <div>
+                            <label className="block text-xs font-medium text-ink-muted">
+                              个人职责
+                            </label>
+                            <textarea
+                              placeholder="写明你亲自负责的模块、实现和解决的问题"
+                              rows={2}
+                              className={inputNormal}
+                              value={project.role}
+                              onChange={(e) =>
+                                setValue(`projects.${index}.role`, e.target.value, {
+                                  shouldDirty: true,
+                                })
+                              }
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-primary disabled:opacity-40"
+                            disabled={
+                              optimizingProject !== null ||
+                              !project.name.trim() ||
+                              ![project.description, project.technology, project.role].some(
+                                (value) => value?.trim(),
+                              )
+                            }
+                            onClick={() => void suggestProjectDescription(index)}
+                          >
+                            {optimizingProject === index ? '正在改写…' : 'AI 改写项目描述'}
+                          </button>
+                          {projectSuggestion?.index === index && (
+                            <div className="space-y-2 rounded-lg bg-primary/5 p-3 text-sm">
+                              <p>{projectSuggestion.text}</p>
+                              <p className="text-xs text-ink-muted">
+                                确认技术、职责与成果符合实际后再采用。
+                              </p>
+                              <button
+                                type="button"
+                                className="mr-4 text-primary"
+                                onClick={applyProjectSuggestion}
+                              >
+                                采用改写
+                              </button>
+                              <button type="button" onClick={() => setProjectSuggestion(null)}>
+                                保留原文
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -755,6 +858,7 @@ export default function CreateResume() {
               ) : (
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   className="btn-shine inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-light px-7 py-3 text-sm font-semibold text-white shadow-xl shadow-primary/25 transition hover:shadow-primary/40 sm:w-auto max-sm:w-full max-sm:justify-center"
                 >
                   <svg
@@ -770,7 +874,7 @@ export default function CreateResume() {
                       d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"
                     />
                   </svg>
-                  生成 AI 简历
+                  {isSubmitting ? '正在保存…' : '生成 AI 简历'}
                 </button>
               )}
             </div>

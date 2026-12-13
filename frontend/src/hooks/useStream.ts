@@ -1,5 +1,5 @@
-import { useState, useRef, useCallback } from 'react'
-import { getToken } from '../services/auth'
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { reportUnauthorized } from '../services/auth'
 
 export type StreamStatus = 'idle' | 'streaming' | 'done' | 'error'
 
@@ -28,8 +28,12 @@ export function useStream<T>(url: string): UseStreamResult<T> {
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
+      setStatus('idle')
+      setErrorMsg('')
     }
   }, [])
+
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const reset = useCallback(() => {
     if (abortRef.current) {
@@ -61,14 +65,13 @@ export function useStream<T>(url: string): UseStreamResult<T> {
         let res: Response
         try {
           const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-          const token = getToken()
-          if (token) headers['Authorization'] = `Bearer ${token}`
 
           res = await fetch(url, {
             method: 'POST',
             headers,
             body: JSON.stringify(body),
             signal: controller.signal,
+            credentials: 'include',
           })
         } catch (err: unknown) {
           if (err instanceof DOMException && err.name === 'AbortError') return
@@ -78,6 +81,8 @@ export function useStream<T>(url: string): UseStreamResult<T> {
         }
 
         if (!res.ok || !res.body) {
+          if (controller.signal.aborted) return
+          reportUnauthorized(res)
           // Fallback: try to read as JSON error
           try {
             const json = await res.json()
@@ -131,17 +136,8 @@ export function useStream<T>(url: string): UseStreamResult<T> {
             }
           }
 
-          // If we reach here without a 'done' event, try to parse accumulated text
-          if (accumulated.trim()) {
-            try {
-              const parsed = JSON.parse(accumulated.trim())
-              setData(parsed as T)
-              setStatus('done')
-            } catch {
-              setStatus('error')
-              setErrorMsg('AI 返回的 JSON 格式无效')
-            }
-          }
+          setStatus('error')
+          setErrorMsg('连接在结果验证完成前中断，请重试。')
         } catch (err: unknown) {
           if (err instanceof DOMException && err.name === 'AbortError') return
           setStatus('error')

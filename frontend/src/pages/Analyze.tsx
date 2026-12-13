@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { loadResumeData } from '../utils/storage'
+import { loadResumeData, type ResumeFormData } from '../utils/storage'
+import { fetchResumeData } from '../services/resumeData'
 import { STREAM_ENDPOINTS, type AnalyzeResult } from '../services/api'
 import { useStream } from '../hooks/useStream'
 import { useProgressiveJSON } from '../hooks/useProgressiveJSON'
@@ -13,10 +14,17 @@ type ViewMode = 'input' | 'streaming' | 'error' | 'result'
 
 export default function Analyze() {
   const [jdText, setJdText] = useState('')
-  const [viewMode, setViewMode] = useState<ViewMode>('input')
+  const [data, setData] = useState<ResumeFormData>(() => loadResumeData())
+  const [loadingProfile, setLoadingProfile] = useState(true)
 
-  const data = loadResumeData()
-  const hasProfile = data.profile.name.trim() !== ''
+  useEffect(() => {
+    fetchResumeData()
+      .then((serverData) => {
+        if (serverData) setData(serverData)
+      })
+      .finally(() => setLoadingProfile(false))
+  }, [])
+  const hasEvidence = Boolean(data.education.school || data.skills.length || data.projects.length)
 
   const {
     status,
@@ -25,6 +33,7 @@ export default function Analyze() {
     errorMsg,
     start,
     abort,
+    reset,
   } = useStream<AnalyzeResult>(STREAM_ENDPOINTS.jobAnalyze)
 
   const progressive = useProgressiveJSON<AnalyzeResult>(
@@ -42,7 +51,7 @@ export default function Analyze() {
     { key: 'matchScore', label: '匹配度分析' },
     { key: 'requiredSkills', label: '技能要求' },
     { key: 'advantages', label: '你的优势' },
-    { key: 'gaps', label: '能力差距' },
+    { key: 'gaps', label: '待补充证据' },
   ]
 
   const currentView: ViewMode =
@@ -52,16 +61,23 @@ export default function Analyze() {
         ? 'error'
         : status === 'done'
           ? 'result'
-          : viewMode
+          : 'input'
 
   const handleAnalyze = () => {
     if (!jdText.trim()) return
-    setViewMode('input')
-    start({ jd: jdText, userSkills: data.skills })
+    start({
+      jd: jdText,
+      userSkills: data.skills,
+      candidate: {
+        summary: '',
+        education: data.education,
+        projects: data.projects,
+      },
+    })
   }
 
   const handleReset = () => {
-    setViewMode('input')
+    reset()
   }
 
   return (
@@ -70,9 +86,7 @@ export default function Analyze() {
       <div className="mb-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-primary">岗位分析</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">JD 岗位分析</h1>
-        <p className="mt-2 text-ink-muted">
-          粘贴企业招聘描述，AI 将分析岗位要求、评估匹配度，并指出你的能力差距。
-        </p>
+        <p className="mt-2 text-ink-muted">粘贴招聘描述，查看岗位要求、已有证据和待补充的信息。</p>
       </div>
 
       {currentView === 'input' && (
@@ -91,7 +105,7 @@ export default function Analyze() {
             </p>
             <button
               onClick={handleAnalyze}
-              disabled={!jdText.trim()}
+              disabled={!jdText.trim() || loadingProfile || status === 'streaming'}
               className="btn-shine inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
             >
               <svg
@@ -110,11 +124,11 @@ export default function Analyze() {
               开始分析
             </button>
           </div>
-          {!hasProfile && (
+          {!hasEvidence && (
             <div className="mt-5 rounded-xl border border-warning/30 bg-warning/5 px-5 py-3.5">
               <p className="text-sm text-warning">
                 <span className="font-medium">提示：</span>
-                你还没有填写个人信息，匹配度分析将基于通用标准。
+                暂无简历证据，本次可以查看岗位要求。
                 <Link to="/create" className="ml-1 font-semibold underline">
                   去填写信息 →
                 </Link>
@@ -147,25 +161,21 @@ export default function Analyze() {
             )}
 
             {/* Match Score */}
-            {progressive.fields.matchScore?.value != null && (
+            {hasEvidence && progressive.fields.matchScore?.value != null && (
               <div className="animate-fade-up mb-6 flex items-center gap-5">
                 <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
                   <CountUpNumber value={progressive.fields.matchScore.value} />
                 </div>
                 <div>
                   <p className="text-xl font-bold text-ink">
-                    匹配度：
+                    简历证据覆盖估算：
                     {progressive.fields.matchScore.value >= 80
-                      ? '优秀'
+                      ? '较充分'
                       : progressive.fields.matchScore.value >= 60
-                        ? '良好'
-                        : '一般'}
+                        ? '部分覆盖'
+                        : '证据较少'}
                   </p>
-                  <p className="text-sm text-ink-muted">
-                    {progressive.fields.matchScore.value >= 60
-                      ? '你已具备岗位所需的大部分技能，补充以下内容可以进一步提升竞争力。'
-                      : '你与岗位要求有一定差距，建议针对性补充技能。'}
-                  </p>
+                  <p className="text-sm text-ink-muted">根据已填写的技能、项目和教育经历估算。</p>
                 </div>
               </div>
             )}
@@ -223,7 +233,7 @@ export default function Analyze() {
             {progressive.fields.gaps?.value && progressive.fields.gaps.value.length > 0 && (
               <div className="animate-fade-up" style={{ animationDelay: '300ms' }}>
                 <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  能力差距
+                  待补充证据
                 </h3>
                 <ul className="space-y-2">
                   {progressive.fields.gaps.value.map((g, i) => (
@@ -285,22 +295,28 @@ export default function Analyze() {
                 目标岗位：<span className="font-medium text-ink">{data.targetRole}</span>
               </p>
             )}
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
-                {result.matchScore}%
+            {hasEvidence ? (
+              <div className="flex items-center gap-5">
+                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-light text-3xl font-extrabold text-white shadow-lg shadow-primary/20">
+                  {result.matchScore}%
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-ink">
+                    简历证据覆盖估算：
+                    {result.matchScore >= 80
+                      ? '较充分'
+                      : result.matchScore >= 60
+                        ? '部分覆盖'
+                        : '证据较少'}
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    只按当前提供的技能和经历估算。简历中没有写到，不代表你不具备该能力。
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xl font-bold text-ink">
-                  匹配度：
-                  {result.matchScore >= 80 ? '优秀' : result.matchScore >= 60 ? '良好' : '一般'}
-                </p>
-                <p className="text-sm text-ink-muted">
-                  {result.matchScore >= 60
-                    ? '你已具备岗位所需的大部分技能，补充以下内容可以进一步提升竞争力。'
-                    : '你与岗位要求有一定差距，建议针对性补充技能。'}
-                </p>
-              </div>
-            </div>
+            ) : (
+              <p className="text-sm text-ink-muted">填写技能或经历后可查看简历证据覆盖估算。</p>
+            )}
           </div>
 
           <div className="mt-6 rounded-2xl border border-border bg-card p-6 shadow-sm">
@@ -343,7 +359,7 @@ export default function Analyze() {
           {result.gaps.length > 0 && (
             <div className="mt-6 rounded-2xl border border-border bg-card p-6 shadow-sm">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                能力差距
+                待补充证据
               </h3>
               <ul className="mt-4 space-y-2">
                 {result.gaps.map((g, i) => (

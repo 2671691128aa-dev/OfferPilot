@@ -1,17 +1,18 @@
 import { Router, Request, Response } from 'express'
-import { optimizeProject, streamAI } from '../services/aiService'
+import { optimizeProject } from '../services/aiService'
 import { buildProjectOptimizePrompt } from '../prompts/projectPrompt'
+import { validateBody } from '../middleware/validateBody'
+import { optimizeProjectRequestSchema, optimizeProjectSchema } from '../schemas/ai'
+import { respondAIError, sendAIStream } from '../services/aiOutput'
 
 const router = Router()
 
 // POST /api/project/optimize — non-streaming
 router.post('/optimize', async (req: Request, res: Response) => {
   try {
-    const { name, description, technology, role } = req.body
-
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: '项目名称不能为空' })
-    }
+    const input = validateBody(req, res, optimizeProjectRequestSchema)
+    if (!input) return
+    const { name, description, technology, role } = input
 
     const { system, user } = buildProjectOptimizePrompt({
       name,
@@ -20,24 +21,20 @@ router.post('/optimize', async (req: Request, res: Response) => {
       role: role || '',
     })
     const result = await optimizeProject(system, user)
-    const data = JSON.parse(result)
+    const data = optimizeProjectSchema.parse(JSON.parse(result))
 
     return res.json({ success: true, data })
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'AI 服务异常'
-    console.error('[project/optimize]', message)
-    return res.status(500).json({ success: false, message })
+    return respondAIError(res, 'project/optimize', err)
   }
 })
 
 // POST /api/project/optimize/stream — SSE streaming
 router.post('/optimize/stream', async (req: Request, res: Response) => {
   try {
-    const { name, description, technology, role } = req.body
-
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: '项目名称不能为空' })
-    }
+    const input = validateBody(req, res, optimizeProjectRequestSchema)
+    if (!input) return
+    const { name, description, technology, role } = input
 
     const { system, user } = buildProjectOptimizePrompt({
       name,
@@ -46,36 +43,9 @@ router.post('/optimize/stream', async (req: Request, res: Response) => {
       role: role || '',
     })
 
-    res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-
-    let fullText = ''
-
-    for await (const chunk of streamAI(system, user)) {
-      fullText += chunk
-      res.write(`data: ${JSON.stringify({ type: 'chunk', content: chunk })}\n\n`)
-    }
-
-    try {
-      const data = JSON.parse(fullText.trim())
-      res.write(`data: ${JSON.stringify({ type: 'done', data })}\n\n`)
-    } catch {
-      res.write(
-        `data: ${JSON.stringify({ type: 'error', message: 'AI 返回的 JSON 格式无效' })}\n\n`,
-      )
-    }
-
-    res.end()
+    await sendAIStream(res, system, user, optimizeProjectSchema)
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'AI 服务异常'
-    console.error('[project/optimize/stream]', message)
-    if (!res.headersSent) {
-      res.status(500).json({ success: false, message })
-    } else {
-      res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`)
-      res.end()
-    }
+    return respondAIError(res, 'project/optimize/stream', err)
   }
 })
 

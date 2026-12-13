@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { FieldValues, UseFormSetValue, Path } from 'react-hook-form'
 import { useDebounce } from './useDebounce'
-import { getStorageItem, setStorageItem } from '../utils/storage'
+import { getStorageItem, setStorageItem, STORAGE_KEYS } from '../utils/storage'
 
 /**
  * 表单防抖持久化 Hook
@@ -26,6 +26,7 @@ export function useFormPersist<T extends FieldValues>(
 ): void {
   /** 标记是否已经从 localStorage 回填过，防止回填触发写回 */
   const hasHydrated = useRef(false)
+  const initialValues = useRef(watchedValues)
 
   // ─── 功能 A：初始化回填 ───
   useEffect(() => {
@@ -33,6 +34,13 @@ export function useFormPersist<T extends FieldValues>(
 
     const saved = getStorageItem<Record<string, unknown>>(storageKey)
     if (saved) {
+      if (storageKey === STORAGE_KEYS.FORM_DRAFT && Array.isArray(saved.projects)) {
+        saved.projects = saved.projects.map((project) => {
+          if (!project || typeof project !== 'object') return project
+          const item = project as Record<string, unknown>
+          return { ...item, role: typeof item.role === 'string' ? item.role : '' }
+        })
+      }
       // 逐字段回填，避免覆盖默认值中不存在的字段
       for (const [key, value] of Object.entries(saved)) {
         if (value !== undefined) {
@@ -52,7 +60,7 @@ export function useFormPersist<T extends FieldValues>(
 
   useEffect(() => {
     // 首次回填阶段不写入，避免用默认空值覆盖已有草稿
-    if (!hasHydrated.current) return
+    if (!hasHydrated.current || debouncedValues === initialValues.current) return
 
     setStorageItem(storageKey, debouncedValues)
   }, [debouncedValues, storageKey])

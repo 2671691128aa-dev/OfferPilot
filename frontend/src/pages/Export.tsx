@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   loadResumeData,
   loadVersions,
@@ -9,6 +9,12 @@ import {
   type TemplateType,
   type ResumeVersion,
 } from '../utils/storage'
+import {
+  fetchResumeData,
+  fetchTemplate,
+  fetchVersions as fetchVersionsFromServer,
+  saveTemplateToServer,
+} from '../services/resumeData'
 
 type Template = TemplateType
 
@@ -44,19 +50,16 @@ function mergeResumeData(
 ): ResumeFormData & { aiSummary?: string } {
   if (!aiData) return formData
 
-  const mergedProjects = formData.projects.map((fp) => {
-    const aiProject = aiData.projects.find(
-      (ap) => ap.title === fp.name || ap.title.toLowerCase() === fp.name.toLowerCase(),
-    )
-    return {
-      ...fp,
-      description: aiProject?.description || fp.description,
-    }
-  })
+  const mergedProjects = aiData.projects.map((project) => ({
+    name: project.title,
+    description: project.description,
+    technology: project.technology.join('、'),
+    role: '',
+  }))
 
   return {
     ...formData,
-    skills: aiData.skills.length > 0 ? aiData.skills : formData.skills,
+    skills: aiData.skills,
     projects: mergedProjects,
     aiSummary: aiData.summary,
   }
@@ -169,15 +172,41 @@ function buildPrintHTML(data: ResumeFormData & { aiSummary?: string }, template:
 }
 
 export default function Export() {
+  const { state } = useLocation()
+  const selectedResume = state?.resume as ResumeVersion['data'] | undefined
   const [selectedTemplate, setSelectedTemplateRaw] = useState<Template>(loadTemplate)
+  const [formData, setFormData] = useState<ResumeFormData>(() => loadResumeData())
+  const [versions, setVersions] = useState<ResumeVersion[]>(() => loadVersions())
+  const hasChosenTemplate = useRef(false)
+  const [templateSyncNotice, setTemplateSyncNotice] = useState('')
+
+  useEffect(() => {
+    fetchResumeData().then((serverData) => {
+      if (serverData) setFormData(serverData)
+    })
+    fetchVersionsFromServer().then((serverVersions) => {
+      if (serverVersions.length > 0) {
+        setVersions((local) =>
+          [...serverVersions, ...local.filter((version) => version.id.startsWith('v_'))].sort(
+            (first, second) => second.timestamp - first.timestamp,
+          ),
+        )
+      }
+    })
+    fetchTemplate().then((template) => {
+      if (!hasChosenTemplate.current) setSelectedTemplateRaw(template)
+    })
+  }, [])
 
   const setSelectedTemplate = (tpl: Template) => {
+    hasChosenTemplate.current = true
     setSelectedTemplateRaw(tpl)
     saveTemplate(tpl)
+    saveTemplateToServer(tpl)
+      .then(() => setTemplateSyncNotice('模板偏好已同步到账号。'))
+      .catch(() => setTemplateSyncNotice('模板已保存在当前设备，暂未同步到账号。'))
   }
-  const formData = loadResumeData()
-  const versions = loadVersions()
-  const latestAI = versions.length > 0 ? versions[0].data : null
+  const latestAI = selectedResume ?? versions[0]?.data ?? null
   const mergedData = mergeResumeData(formData, latestAI)
   const hasProfile = formData.profile.name.trim() !== ''
 
@@ -218,6 +247,7 @@ export default function Export() {
       alert('无法打开打印窗口，请检查浏览器是否阻止了弹窗。')
       return
     }
+    printWindow.opener = null
     printWindow.document.write(html)
     printWindow.document.close()
     setTimeout(() => {
@@ -233,7 +263,9 @@ export default function Export() {
       <div className="mb-8">
         <p className="text-xs font-semibold uppercase tracking-widest text-primary">PDF 导出</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">导出简历</h1>
-        <p className="mt-2 text-ink-muted">选择模板，预览简历效果，确认无误后下载 PDF。</p>
+        <p className="mt-2 text-ink-muted">
+          选择模板后打开浏览器打印窗口，再选择“另存为 PDF”保存文件。
+        </p>
       </div>
 
       {!hasAIData && (
@@ -250,6 +282,11 @@ export default function Export() {
       {/* 模板选择 */}
       <div className="mt-8">
         <h2 className="text-sm font-semibold text-ink">选择模板</h2>
+        {templateSyncNotice && (
+          <p className="mt-2 text-xs text-ink-muted" role="status">
+            {templateSyncNotice}
+          </p>
+        )}
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {templates.map((tpl) => (
             <button
@@ -344,7 +381,7 @@ export default function Export() {
               d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"
             />
           </svg>
-          下载 PDF
+          打印 / 保存为 PDF
         </button>
       </div>
     </div>

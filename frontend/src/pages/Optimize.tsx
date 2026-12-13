@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { loadResumeData, type ResumeFormData } from '../utils/storage'
+import { fetchResumeData } from '../services/resumeData'
 import { STREAM_ENDPOINTS, type OptimizeResult } from '../services/api'
 import { useStream } from '../hooks/useStream'
 import ErrorState from '../components/ErrorState'
@@ -49,12 +50,19 @@ function buildResumeText(data: ResumeFormData): string {
 type ViewMode = 'input' | 'streaming' | 'error' | 'result'
 
 export default function Optimize() {
-  const storedData = loadResumeData()
+  const [storedData, setStoredData] = useState<ResumeFormData>(() => loadResumeData())
   const hasStoredData = storedData.profile.name.trim() !== ''
   const generatedText = hasStoredData ? buildResumeText(storedData) : ''
 
   const [resumeText, setResumeText] = useState(generatedText)
-  const [viewMode, setViewMode] = useState<ViewMode>('input')
+
+  useEffect(() => {
+    fetchResumeData().then((serverData) => {
+      if (!serverData) return
+      setStoredData(serverData)
+      setResumeText((current) => (current.trim() ? current : buildResumeText(serverData)))
+    })
+  }, [])
 
   const {
     status,
@@ -63,6 +71,7 @@ export default function Optimize() {
     errorMsg,
     start,
     abort,
+    reset,
   } = useStream<OptimizeResult>(STREAM_ENDPOINTS.resumeOptimize)
 
   const progressive = useProgressiveJSON<OptimizeResult>(
@@ -91,16 +100,15 @@ export default function Optimize() {
         ? 'error'
         : status === 'done'
           ? 'result'
-          : viewMode
+          : 'input'
 
   const handleAnalyze = () => {
     if (!resumeText.trim()) return
-    setViewMode('input')
     start({ resumeText, targetRole: storedData.targetRole || undefined })
   }
 
   const handleReset = () => {
-    setViewMode('input')
+    reset()
   }
 
   const handleLoadStored = () => {

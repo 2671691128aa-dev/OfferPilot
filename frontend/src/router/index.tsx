@@ -1,8 +1,14 @@
+/* eslint-disable react-refresh/only-export-components -- This module exports a router configuration. */
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import AppLayout from '../components/AppLayout'
 import ProtectedRoute from '../components/ProtectedRoute'
-import LoadingState from '../components/LoadingState'
+
+const routeLoading = (
+  <p role="status" className="py-24 text-center text-ink-muted">
+    正在加载页面…
+  </p>
+)
 
 // ─── 路由懒加载（代码分割） ───
 // 每个页面独立打包，首次访问时才加载，减少首屏 JS bundle 体积
@@ -19,85 +25,84 @@ const Export = lazy(() => import('../pages/Export'))
 /**
  * 路由配置
  *
- * /login 公开访问，其余页面通过 ProtectedRoute 守卫。
+ * 首页和登录页公开访问，个人工作区通过 ProtectedRoute 守卫。
  */
 const router = createBrowserRouter([
   {
     path: '/login',
     element: (
-      <Suspense fallback={<LoadingState />}>
+      <Suspense fallback={routeLoading}>
         <Login />
       </Suspense>
     ),
   },
   {
+    path: '/',
     element: <AppLayout />,
     children: [
       {
-        path: '/',
+        index: true,
         element: (
-          <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
-              <Home />
-            </Suspense>
-          </ProtectedRoute>
+          <Suspense fallback={routeLoading}>
+            <Home />
+          </Suspense>
         ),
       },
       {
-        path: '/create',
+        path: 'create',
         element: (
           <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={routeLoading}>
               <CreateResume />
             </Suspense>
           </ProtectedRoute>
         ),
       },
       {
-        path: '/resume',
+        path: 'resume',
         element: (
           <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={routeLoading}>
               <Resume />
             </Suspense>
           </ProtectedRoute>
         ),
       },
       {
-        path: '/optimize',
+        path: 'optimize',
         element: (
           <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={routeLoading}>
               <Optimize />
             </Suspense>
           </ProtectedRoute>
         ),
       },
       {
-        path: '/analyze',
+        path: 'analyze',
         element: (
           <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={routeLoading}>
               <Analyze />
             </Suspense>
           </ProtectedRoute>
         ),
       },
       {
-        path: '/interview',
+        path: 'interview',
         element: (
           <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={routeLoading}>
               <Interview />
             </Suspense>
           </ProtectedRoute>
         ),
       },
       {
-        path: '/export',
+        path: 'export',
         element: (
           <ProtectedRoute>
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={routeLoading}>
               <Export />
             </Suspense>
           </ProtectedRoute>

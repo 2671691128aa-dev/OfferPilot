@@ -1,3 +1,5 @@
+process.env.JWT_SECRET = 'offerpilot-test-only'
+
 module.exports = {
   testEnvironment: 'node',
   testMatch: ['**/__tests__/**/*.test.ts'],

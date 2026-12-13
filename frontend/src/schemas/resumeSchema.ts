@@ -10,6 +10,7 @@ export const projectItemSchema = z.object({
   name: z.string().min(1, '项目名称不能为空'),
   description: z.string(),
   technology: z.string(),
+  role: z.string(),
 })
 
 /** 完整表单校验 */

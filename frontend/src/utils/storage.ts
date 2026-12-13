@@ -6,6 +6,50 @@ export const STORAGE_KEYS = {
   FORM_DRAFT: 'offerpilot_form_draft',
 } as const
 
+const AUTH_USER_KEY = 'offerpilot_auth_user'
+
+function storageKeyForCurrentUser(key: string): string {
+  try {
+    const rawUser = localStorage.getItem(AUTH_USER_KEY)
+    const user = rawUser ? (JSON.parse(rawUser) as { id?: string }) : null
+    if (user?.id) {
+      const suffix = key.startsWith('offerpilot_') ? key.slice('offerpilot_'.length) : key
+      return `offerpilot_${user.id}_${suffix}`
+    }
+  } catch {
+    // Fall back to legacy keys until a valid account is available.
+  }
+  return key
+}
+
+/** Move pre-account local data into the first signed-in user's namespace. */
+export function migrateLegacyStorage(userId: string): void {
+  const legacyKeys = [
+    'offerpilot_user',
+    'offerpilot_template',
+    'offerpilot_versions',
+    STORAGE_KEYS.FORM_DRAFT,
+  ]
+
+  for (const legacyKey of legacyKeys) {
+    const suffix = legacyKey.slice('offerpilot_'.length)
+    const userKey = `offerpilot_${userId}_${suffix}`
+    if (localStorage.getItem(userKey) === null) {
+      const legacyValue = localStorage.getItem(legacyKey)
+      if (legacyValue !== null) localStorage.setItem(userKey, legacyValue)
+    }
+    localStorage.removeItem(legacyKey)
+  }
+}
+
+export function clearUserStorage(userId: string): void {
+  const prefix = `offerpilot_${userId}_`
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    const key = localStorage.key(index)
+    if (key?.startsWith(prefix)) localStorage.removeItem(key)
+  }
+}
+
 /**
  * 安全读取 localStorage 数据
  * 使用 try-catch 处理 JSON.parse 异常，防止用户手动篡改 localStorage 导致页面崩溃
@@ -15,7 +59,7 @@ export const STORAGE_KEYS = {
  */
 export function getStorageItem<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = localStorage.getItem(storageKeyForCurrentUser(key))
     if (raw === null) return null
     return JSON.parse(raw) as T
   } catch {
@@ -32,7 +76,7 @@ export function getStorageItem<T>(key: string): T | null {
  */
 export function setStorageItem<T>(key: string, value: T): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    localStorage.setItem(storageKeyForCurrentUser(key), JSON.stringify(value))
   } catch {
     console.warn(`[storage] 写入 key="${key}" 失败，可能是存储空间已满`)
   }
@@ -45,7 +89,7 @@ export function setStorageItem<T>(key: string, value: T): void {
  */
 export function removeStorageItem(key: string): void {
   try {
-    localStorage.removeItem(key)
+    localStorage.removeItem(storageKeyForCurrentUser(key))
   } catch {
     console.warn(`[storage] 删除 key="${key}" 失败`)
   }
@@ -85,7 +129,7 @@ const TEMPLATE_KEY = 'offerpilot_template'
 
 export function loadResumeData(): ResumeFormData {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(storageKeyForCurrentUser(STORAGE_KEY))
     if (raw) {
       return migrateData(JSON.parse(raw))
     }
@@ -96,11 +140,13 @@ export function loadResumeData(): ResumeFormData {
 }
 
 export function saveResumeData(data: ResumeFormData): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+  localStorage.setItem(storageKeyForCurrentUser(STORAGE_KEY), JSON.stringify(data))
 }
 
 export function clearResumeData(): void {
-  localStorage.removeItem(STORAGE_KEY)
+  localStorage.removeItem(storageKeyForCurrentUser(STORAGE_KEY))
+  localStorage.removeItem(storageKeyForCurrentUser(VERSIONS_KEY))
+  localStorage.removeItem(storageKeyForCurrentUser(STORAGE_KEYS.FORM_DRAFT))
 }
 
 export function getDefaultFormData(): ResumeFormData {
@@ -111,6 +157,20 @@ export function getDefaultFormData(): ResumeFormData {
     projects: [],
     targetRole: '',
   }
+}
+
+function normalizeProjects(raw: unknown): ProjectData[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(
+      (project): project is Record<string, unknown> => !!project && typeof project === 'object',
+    )
+    .map((project) => ({
+      name: typeof project.name === 'string' ? project.name : '',
+      description: typeof project.description === 'string' ? project.description : '',
+      technology: typeof project.technology === 'string' ? project.technology : '',
+      role: typeof project.role === 'string' ? project.role : '',
+    }))
 }
 
 /**
@@ -140,7 +200,7 @@ export function migrateData(raw: unknown): ResumeFormData {
         endDate: (obj.endDate as string) || '',
       },
       skills: Array.isArray(obj.skills) ? obj.skills : [],
-      projects: Array.isArray(obj.projects) ? obj.projects : [],
+      projects: normalizeProjects(obj.projects),
       targetRole: (obj.targetRole as string) || '',
     }
   }
@@ -166,7 +226,7 @@ export function migrateData(raw: unknown): ResumeFormData {
       endDate: (education.endDate as string) || '',
     },
     skills: Array.isArray(obj.skills) ? (obj.skills as string[]) : [],
-    projects: Array.isArray(obj.projects) ? (obj.projects as ResumeFormData['projects']) : [],
+    projects: normalizeProjects(obj.projects),
     targetRole: (obj.targetRole as string) || '',
   }
 }
@@ -176,18 +236,22 @@ export function migrateData(raw: unknown): ResumeFormData {
 export type TemplateType = 'developer' | 'student'
 
 export function loadTemplate(): TemplateType {
-  const raw = localStorage.getItem(TEMPLATE_KEY)
+  const raw = localStorage.getItem(storageKeyForCurrentUser(TEMPLATE_KEY))
   if (raw === 'developer' || raw === 'student') return raw
   return 'developer'
 }
 
 export function saveTemplate(template: TemplateType): void {
-  localStorage.setItem(TEMPLATE_KEY, template)
+  localStorage.setItem(storageKeyForCurrentUser(TEMPLATE_KEY), template)
 }
 
 // ─── AI Resume Version History ───
 
 const VERSIONS_KEY = 'offerpilot_versions'
+
+function storeVersions(versions: ResumeVersion[]): void {
+  localStorage.setItem(storageKeyForCurrentUser(VERSIONS_KEY), JSON.stringify(versions))
+}
 
 export interface ResumeVersion {
   id: string
@@ -209,7 +273,7 @@ export interface ResumeVersion {
 
 export function loadVersions(): ResumeVersion[] {
   try {
-    const raw = localStorage.getItem(VERSIONS_KEY)
+    const raw = localStorage.getItem(storageKeyForCurrentUser(VERSIONS_KEY))
     if (raw) return JSON.parse(raw) as ResumeVersion[]
   } catch {
     // ignore
@@ -227,11 +291,15 @@ export function saveVersion(version: Omit<ResumeVersion, 'id' | 'timestamp'>): R
   versions.unshift(newVersion)
   // Keep max 10 versions
   if (versions.length > 10) versions.length = 10
-  localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions))
+  storeVersions(versions)
   return newVersion
 }
 
 export function deleteVersion(id: string): void {
   const versions = loadVersions().filter((v) => v.id !== id)
-  localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions))
+  storeVersions(versions)
+}
+
+export function replaceVersions(versions: ResumeVersion[]): void {
+  storeVersions(versions)
 }

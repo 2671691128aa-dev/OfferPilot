@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express'
-import { scoreResume, type ScoringInput } from '../services/scoringEngine'
+import { scoreResume } from '../services/scoringEngine'
+import { validateBody } from '../middleware/validateBody'
+import { scoreResumeRequestSchema } from '../schemas/resumeData'
 
 const router = Router()
 
@@ -9,8 +11,9 @@ const router = Router()
  */
 router.post('/resume', (req: Request, res: Response) => {
   try {
-    const { projects, skills, targetRole, summary, hasEmail, hasEducation } =
-      req.body as ScoringInput & { hasEmail?: boolean; hasEducation?: boolean }
+    const input = validateBody(req, res, scoreResumeRequestSchema)
+    if (!input) return
+    const { projects, skills, targetRole, summary, hasEmail, hasEducation } = input
 
     // Build the full resume text from all available content
     const resumeText = [

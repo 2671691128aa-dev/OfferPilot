@@ -1,4 +1,12 @@
 import OpenAI from 'openai'
+import { ZodType } from 'zod'
+import {
+  analyzeJobSchema,
+  generatedResumeSchema,
+  interviewQuestionsSchema,
+  optimizeProjectSchema,
+  optimizeResumeSchema,
+} from '../schemas/ai'
 import { scoreResume, type ScoringInput } from './scoringEngine.js'
 
 const MODEL = 'deepseek-chat'
@@ -14,6 +22,8 @@ function getClient(): OpenAI {
     _client = new OpenAI({
       baseURL: 'https://api.deepseek.com',
       apiKey: process.env.AI_API_KEY,
+      timeout: 45_000,
+      maxRetries: 1,
     })
   }
   return _client
@@ -37,6 +47,7 @@ function classifyError(err: unknown): AIErrorType {
   if (!(err instanceof Error)) return AIErrorType.NETWORK_ERROR
   const msg = err.message
   if (msg.includes('AI_API_KEY')) return AIErrorType.CONFIG_ERROR
+  if (msg.includes('AI_OUTPUT_INVALID')) return AIErrorType.JSON_PARSE_FAILED
   if (msg.includes('返回内容为空')) return AIErrorType.EMPTY_RESPONSE
   if (msg.includes('JSON') || msg.includes('Unexpected token')) return AIErrorType.JSON_PARSE_FAILED
   if (msg.includes('缺少必要字段')) return AIErrorType.MISSING_FIELD
@@ -51,22 +62,10 @@ function isRetryable(errorType: AIErrorType): boolean {
   )
 }
 
-function validateJSON(data: unknown, requiredFields: string[]): void {
-  if (!data || typeof data !== 'object') {
-    throw new Error('AI 返回的数据格式无效')
-  }
-  const obj = data as Record<string, unknown>
-  for (const field of requiredFields) {
-    if (!(field in obj)) {
-      throw new Error(`AI 返回的数据缺少必要字段: ${field}`)
-    }
-  }
-}
-
 async function callAIWithRetry(
   systemPrompt: string,
   userPrompt: string,
-  requiredFields: string[],
+  schema: ZodType,
 ): Promise<string> {
   if (!process.env.AI_API_KEY) {
     throw new Error('AI_API_KEY 未配置，请在 backend/.env 中填入 DeepSeek API Key')
@@ -84,6 +83,7 @@ async function callAIWithRetry(
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.7,
+        max_tokens: 4000,
         response_format: { type: 'json_object' },
       })
 
@@ -93,10 +93,9 @@ async function callAIWithRetry(
       }
 
       const jsonStr = extractJSON(content)
-      const parsed = JSON.parse(jsonStr)
-      validateJSON(parsed, requiredFields)
-
-      return jsonStr
+      const parsed = schema.safeParse(JSON.parse(jsonStr))
+      if (!parsed.success) throw new Error('AI_OUTPUT_INVALID')
+      return JSON.stringify(parsed.data)
     } catch (err: unknown) {
       lastError = err instanceof Error ? err : new Error('AI 调用异常')
       const errorType = classifyError(lastError)
@@ -125,21 +124,27 @@ async function callAIWithRetry(
 export async function* streamAI(
   systemPrompt: string,
   userPrompt: string,
+  signal?: AbortSignal,
 ): AsyncGenerator<string, void, unknown> {
   if (!process.env.AI_API_KEY) {
     throw new Error('AI_API_KEY 未配置，请在 backend/.env 中填入 DeepSeek API Key')
   }
 
   const client = getClient()
-  const stream = await client.chat.completions.create({
-    model: MODEL,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    temperature: 0.7,
-    stream: true,
-  })
+  const stream = await client.chat.completions.create(
+    {
+      model: MODEL,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.7,
+      max_tokens: 4000,
+      stream: true,
+      response_format: { type: 'json_object' },
+    },
+    { signal },
+  )
 
   for await (const chunk of stream) {
     const delta = chunk.choices[0]?.delta?.content
@@ -171,28 +176,32 @@ export async function generateResumeWithTools(
   const client = getClient()
 
   // Step 1: Generate initial draft
-  const draftCompletion = await client.chat.completions.create({
-    model: MODEL,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    temperature: 0.7,
-    response_format: { type: 'json_object' },
-  })
-
-  const draftContent = draftCompletion.choices[0]?.message?.content
-  if (!draftContent) {
-    throw new Error('AI 返回内容为空')
-  }
-
-  const draftJSON = extractJSON(draftContent)
-  const draftData = JSON.parse(draftJSON)
+  const draftJSON = await callAIWithRetry(systemPrompt, userPrompt, generatedResumeSchema)
+  const draftData = generatedResumeSchema.parse(JSON.parse(draftJSON))
 
   // Step 2: Score the draft
+  const generatedProjects = draftData.projects.map((project) => {
+    const source = scoringInput.projects.find((item) => item.name === project.title)
+    return {
+      name: project.title,
+      description: project.description,
+      technology: project.technology.join(', '),
+      role: source?.role || '',
+    }
+  })
+  const resumeText = [
+    draftData.summary,
+    ...generatedProjects.map(
+      (project) => `${project.name} ${project.description} ${project.technology} ${project.role}`,
+    ),
+    ...draftData.skills,
+  ].join(' ')
   const updatedInput: ScoringInput = {
     ...scoringInput,
-    summary: draftData.summary || scoringInput.summary || '',
+    resumeText,
+    projects: generatedProjects,
+    skills: draftData.skills,
+    summary: draftData.summary,
   }
   const scoreResult = scoreResume(updatedInput)
 
@@ -224,10 +233,11 @@ ${JSON.stringify({ summary: '', skills: [], projects: [], advice: [] })}
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
-      { role: 'assistant', content: draftContent },
+      { role: 'assistant', content: draftJSON },
       { role: 'user', content: improvementPrompt },
     ],
     temperature: 0.5,
+    max_tokens: 4000,
     response_format: { type: 'json_object' },
   })
 
@@ -236,35 +246,32 @@ ${JSON.stringify({ summary: '', skills: [], projects: [], advice: [] })}
     return draftJSON
   }
 
-  return extractJSON(improvedContent)
+  const improvedJSON = extractJSON(improvedContent)
+  const improved = generatedResumeSchema.safeParse(JSON.parse(improvedJSON))
+  return improved.success ? JSON.stringify(improved.data) : draftJSON
 }
 
 // ─── Non-streaming exports (kept for backward compatibility) ───
 
 export async function generateResume(systemPrompt: string, userPrompt: string): Promise<string> {
-  return callAIWithRetry(systemPrompt, userPrompt, ['summary', 'advice'])
+  return callAIWithRetry(systemPrompt, userPrompt, generatedResumeSchema)
 }
 
 export async function optimizeResume(systemPrompt: string, userPrompt: string): Promise<string> {
-  return callAIWithRetry(systemPrompt, userPrompt, ['score', 'problems', 'suggestions'])
+  return callAIWithRetry(systemPrompt, userPrompt, optimizeResumeSchema)
 }
 
 export async function analyzeJD(systemPrompt: string, userPrompt: string): Promise<string> {
-  return callAIWithRetry(systemPrompt, userPrompt, [
-    'matchScore',
-    'requiredSkills',
-    'advantages',
-    'gaps',
-  ])
+  return callAIWithRetry(systemPrompt, userPrompt, analyzeJobSchema)
 }
 
 export async function optimizeProject(systemPrompt: string, userPrompt: string): Promise<string> {
-  return callAIWithRetry(systemPrompt, userPrompt, ['optimizedDescription'])
+  return callAIWithRetry(systemPrompt, userPrompt, optimizeProjectSchema)
 }
 
 export async function generateInterviewQuestions(
   systemPrompt: string,
   userPrompt: string,
 ): Promise<string> {
-  return callAIWithRetry(systemPrompt, userPrompt, ['questions'])
+  return callAIWithRetry(systemPrompt, userPrompt, interviewQuestionsSchema)
 }

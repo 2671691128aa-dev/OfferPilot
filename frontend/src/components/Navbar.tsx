@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getUser, logout } from '../services/auth'
+import { changePassword, deleteAccount, getUser, logout } from '../services/auth'
 
 const navLinks = [
   { path: '/', label: '首页' },
@@ -20,6 +20,9 @@ export default function Navbar() {
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
+  const [accountAction, setAccountAction] = useState<'password' | 'delete' | null>(null)
+  const [accountError, setAccountError] = useState('')
+  const [accountBusy, setAccountBusy] = useState(false)
   const lastScroll = useRef(0)
   const user = getUser()
 
@@ -42,6 +45,42 @@ export default function Navbar() {
     setHidden(false)
     setMobileOpen(false)
   }, [pathname])
+
+  const openAccount = (action: 'password' | 'delete') => {
+    setAccountError('')
+    setAccountAction(action)
+  }
+
+  const submitAccountAction = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const password = String(fields.get('currentPassword'))
+    setAccountBusy(true)
+    setAccountError('')
+    try {
+      if (accountAction === 'delete') await deleteAccount(password)
+      else {
+        await changePassword(password, String(fields.get('newPassword')))
+        await logout()
+      }
+      setAccountAction(null)
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : '账号操作失败')
+    } finally {
+      setAccountBusy(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      await logout()
+      setMobileOpen(false)
+      navigate('/login')
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : '退出失败，请重试')
+    }
+  }
 
   return (
     <nav
@@ -96,10 +135,19 @@ export default function Navbar() {
             <div className="hidden items-center gap-3 md:flex">
               <span className="text-sm font-medium text-ink-muted">{user.username}</span>
               <button
-                onClick={() => {
-                  logout()
-                  navigate('/login')
-                }}
+                onClick={() => openAccount('password')}
+                className="rounded-lg px-2 py-2 text-sm font-medium text-ink-muted transition hover:text-ink"
+              >
+                修改密码
+              </button>
+              <button
+                onClick={() => openAccount('delete')}
+                className="rounded-lg px-2 py-2 text-sm font-medium text-error/80 transition hover:text-error"
+              >
+                删除账号
+              </button>
+              <button
+                onClick={handleLogout}
                 className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-ink-muted transition hover:bg-black/5 hover:text-ink"
               >
                 退出
@@ -181,18 +229,91 @@ export default function Navbar() {
                 </Link>
               )
             })}
-            <button
-              onClick={() => {
-                logout()
-                navigate('/login')
-                setMobileOpen(false)
-              }}
-              className="rounded-lg border border-border px-4 py-2.5 text-center text-sm font-medium text-ink-muted transition hover:bg-black/5 hover:text-ink"
-            >
-              {user ? `退出 (${user.username})` : '退出'}
-            </button>
+            {user && (
+              <>
+                <button
+                  onClick={() => openAccount('password')}
+                  className="rounded-lg px-4 py-2.5 text-left text-sm font-medium text-ink-muted transition hover:bg-black/5 hover:text-ink"
+                >
+                  修改密码
+                </button>
+                <button
+                  onClick={() => openAccount('delete')}
+                  className="rounded-lg px-4 py-2.5 text-left text-sm font-medium text-error/80 transition hover:bg-error/5 hover:text-error"
+                >
+                  删除账号
+                </button>
+                <button
+                  onClick={handleLogout}
+                  className="rounded-lg border border-border px-4 py-2.5 text-center text-sm font-medium text-ink-muted transition hover:bg-black/5 hover:text-ink"
+                >
+                  退出 ({user.username})
+                </button>
+              </>
+            )}
+            {!user && (
+              <Link
+                to="/login"
+                onClick={() => setMobileOpen(false)}
+                className="mt-2 rounded-lg bg-primary px-4 py-2.5 text-center text-sm font-semibold text-white"
+              >
+                登录 / 注册
+              </Link>
+            )}
           </div>
         </div>
+      )}
+      {accountAction && (
+        <form
+          key={accountAction}
+          onSubmit={submitAccountAction}
+          className="mx-auto max-w-md space-y-3 rounded-xl border border-border bg-card p-5 shadow-lg"
+        >
+          <h2 className="font-semibold">{accountAction === 'delete' ? '删除账号' : '修改密码'}</h2>
+          {accountAction === 'delete' && (
+            <p className="text-sm text-ink-muted">此操作会永久删除账号、简历和历史版本。</p>
+          )}
+          <label className="block text-sm">
+            当前密码
+            <input
+              name="currentPassword"
+              type="password"
+              autoComplete="current-password"
+              required
+              className="mt-1 block w-full rounded-lg border border-border px-3 py-2"
+            />
+          </label>
+          {accountAction === 'password' && (
+            <label className="block text-sm">
+              新密码
+              <input
+                name="newPassword"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                className="mt-1 block w-full rounded-lg border border-border px-3 py-2"
+              />
+            </label>
+          )}
+          <div className="flex justify-end gap-3">
+            <button type="button" disabled={accountBusy} onClick={() => setAccountAction(null)}>
+              取消
+            </button>
+            <button
+              type="submit"
+              disabled={accountBusy}
+              className="rounded-lg bg-primary px-4 py-2 text-sm text-white"
+            >
+              {accountBusy ? '处理中…' : accountAction === 'delete' ? '永久删除账号' : '保存新密码'}
+            </button>
+          </div>
+        </form>
+      )}
+      {accountError && (
+        <p role="alert" className="mx-auto max-w-md px-5 py-2 text-sm text-error">
+          {accountError}
+        </p>
       )}
     </nav>
   )

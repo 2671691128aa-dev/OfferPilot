@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { login, register } from '../services/auth'
 
 type Mode = 'login' | 'register'
 
 export default function Login() {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const [mode, setMode] = useState<Mode>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -23,7 +24,14 @@ export default function Login() {
       } else {
         await register(username, password)
       }
-      navigate('/', { replace: true })
+      const from: unknown = state?.from
+      navigate(
+        typeof from === 'string' &&
+          /^\/(create|resume|optimize|analyze|interview|export)(\?|$)/.test(from)
+          ? from
+          : '/',
+        { replace: true },
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : '操作失败')
     } finally {
@@ -89,6 +97,11 @@ export default function Login() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {mode === 'login' && (
+              <p className="text-xs leading-relaxed text-ink-muted">
+                当前账号不绑定邮箱，暂不支持自助找回密码。登录后可在导航栏修改密码。
+              </p>
+            )}
             <div>
               <label htmlFor="username" className="mb-1.5 block text-sm font-medium text-ink">
                 用户名

@@ -1,4 +1,4 @@
-import { getToken } from './auth'
+import { reportUnauthorized } from './auth'
 import type { ResumeFormData } from '../utils/storage'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
@@ -61,13 +61,12 @@ async function apiPost<T>(url: string, body: unknown): Promise<T> {
   let res: Response
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    const token = getToken()
-    if (token) headers['Authorization'] = `Bearer ${token}`
 
     res = await fetch(`${API_BASE}${url}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+      credentials: 'include',
     })
   } catch {
     throw new Error('网络连接失败，请检查网络后重试')
@@ -79,6 +78,8 @@ async function apiPost<T>(url: string, body: unknown): Promise<T> {
   } catch {
     throw new Error(`服务器返回了无效响应 (HTTP ${res.status})，请稍后重试`)
   }
+
+  reportUnauthorized(res)
 
   if (!res.ok || !json.success) {
     throw new Error((json.message as string) || 'AI 服务异常，请稍后重试')

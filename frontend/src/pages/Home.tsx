@@ -20,7 +20,7 @@ const features = [
       </svg>
     ),
     accent: 'from-primary to-primary-light',
-    stats: '5 分钟生成',
+    stats: '从个人经历生成',
   },
   {
     title: '智能优化',
@@ -41,11 +41,11 @@ const features = [
       </svg>
     ),
     accent: 'from-accent to-accent-light',
-    stats: '4 维度评分',
+    stats: '定位表达问题',
   },
   {
     title: '岗位匹配',
-    description: '粘贴 JD，AI 提取岗位要求，评估你的匹配度和能力差距，精准定位提升方向。',
+    description: '粘贴 JD，提取岗位要求，并结合你提供的项目与技能列出匹配证据和待补充信息。',
     icon: (
       <svg
         className="h-6 w-6"
@@ -62,7 +62,7 @@ const features = [
       </svg>
     ),
     accent: 'from-success to-teal-400',
-    stats: '精准匹配',
+    stats: '提取要求与差距',
   },
 ]
 
@@ -78,14 +78,7 @@ const steps = [
     description: 'AI 理解你的技能，匹配岗位关键词，渐进式展示结果',
   },
   { number: '03', title: '生成简历', description: '获得专业排版的岗位匹配简历，可直接在线编辑' },
-  { number: '04', title: '导出使用', description: '下载 PDF，直接投递简历，支持多模板切换' },
-]
-
-const highlights = [
-  { value: '6', label: '核心功能', description: '覆盖求职全流程' },
-  { value: '14', label: 'API 接口', description: 'REST + SSE 流式' },
-  { value: '53', label: '源文件', description: 'TypeScript 全覆盖' },
-  { value: '8k+', label: '代码行数', description: '精心架构设计' },
+  { number: '04', title: '导出使用', description: '选择简历模板，通过浏览器打印窗口保存为 PDF' },
 ]
 
 export default function Home() {
@@ -106,7 +99,7 @@ export default function Home() {
               <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
             </span>
             <span className="text-xs font-medium text-ink-muted">
-              AI 驱动 · 免费使用 · 数据本地存储
+              面向实习求职 · 简历生成与岗位分析
             </span>
           </div>
 
@@ -114,13 +107,12 @@ export default function Home() {
             你的第一份专业简历
             <br />
             <span className="bg-gradient-to-r from-primary via-primary-light to-accent bg-clip-text text-transparent">
-              只需 5 分钟
+              从经历开始
             </span>
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-ink-muted sm:text-xl">
-            告诉 AI 你的经历，它会帮你优化项目描述、匹配岗位需求， 生成一份让 HR
-            眼前一亮的实习简历。
+            整理你的技能与项目经历，获得更清晰的项目表达、岗位要求分析和简历建议。
           </p>
 
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
@@ -151,21 +143,10 @@ export default function Home() {
             </a>
           </div>
 
-          {/* Trust signal */}
-          <p className="mt-8 text-xs text-ink-muted">无需注册 · 数据安全存储在本地 · 随时可清除</p>
-        </div>
-      </section>
-
-      {/* ─── Stats ─── */}
-      <section className="border-y border-border/60 bg-card/50 px-6 py-12 backdrop-blur-sm">
-        <div className="mx-auto grid max-w-4xl grid-cols-2 gap-6 sm:grid-cols-4">
-          {highlights.map((h) => (
-            <div key={h.label} className="text-center">
-              <div className="text-3xl font-extrabold text-primary">{h.value}</div>
-              <div className="mt-1 text-sm font-semibold text-ink">{h.label}</div>
-              <div className="mt-0.5 text-xs text-ink-muted">{h.description}</div>
-            </div>
-          ))}
+          <p className="mt-8 max-w-2xl text-xs leading-relaxed text-ink-muted">
+            账号和简历保存在 Supabase。你提交简历生成、优化或 JD 分析时，相关输入会发送给 DeepSeek
+            生成结果。你可以清除简历数据或删除账号及其关联数据。当前账号使用用户名和密码，暂不支持自助找回密码。
+          </p>
         </div>
       </section>
 
@@ -232,37 +213,22 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ─── Tech Stack ─── */}
-      <section className="px-6 py-20">
-        <div className="mx-auto max-w-6xl">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold uppercase tracking-widest text-primary">技术栈</p>
-            <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-              现代技术，精心打造
-            </h2>
-          </div>
-
-          <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {[
-              { name: 'React 19', desc: '前端框架' },
-              { name: 'TypeScript', desc: '类型安全' },
-              { name: 'Tailwind v4', desc: '样式系统' },
-              { name: 'Express', desc: '后端框架' },
-              { name: 'DeepSeek', desc: 'AI 大模型' },
-              { name: 'Vite', desc: '构建工具' },
-              { name: 'Zod', desc: '数据校验' },
-              { name: 'react-hook-form', desc: '表单管理' },
-              { name: 'SSE', desc: '流式传输' },
-              { name: 'Vercel', desc: '前端部署' },
-            ].map((tech) => (
-              <div
-                key={tech.name}
-                className="card-hover-lift rounded-xl border border-border bg-card p-4 text-center"
-              >
-                <div className="text-sm font-bold text-ink">{tech.name}</div>
-                <div className="mt-0.5 text-xs text-ink-muted">{tech.desc}</div>
-              </div>
-            ))}
+      <section className="border-y border-border bg-card px-6 py-14">
+        <div className="mx-auto max-w-4xl">
+          <h2 className="text-2xl font-bold text-ink">项目经历改写示例</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-border p-5">
+              <h3 className="text-sm font-semibold text-ink-muted">你填写的经历</h3>
+              <p className="mt-2 text-ink">
+                做了一个校园二手平台。我用 React 写了商品列表和分类筛选。
+              </p>
+            </div>
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-5">
+              <h3 className="text-sm font-semibold text-primary">简历中的表达</h3>
+              <p className="mt-2 text-ink">
+                负责校园二手平台的前端商品列表，使用 React 实现商品展示和按类别筛选。
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -285,7 +251,7 @@ export default function Home() {
             准备好拿到你的第一个 Offer 了吗？
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-ink-muted">
-            只需 5 分钟，让 AI 帮你把经历变成一份专业的实习简历。
+            整理你的经历，生成可编辑的简历内容并检查岗位要求。
           </p>
           <Link
             to="/create"

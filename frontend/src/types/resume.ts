@@ -41,6 +41,8 @@ export interface IProjectItem {
   description: string
   /** 技术栈（逗号分隔的字符串） */
   technology: string
+  /** 用户在项目中的具体职责 */
+  role: string
 }
 
 /** 表单默认值 */

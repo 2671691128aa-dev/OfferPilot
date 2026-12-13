@@ -231,13 +231,13 @@ function scoreQuantitative(input: ScoringInput): DimensionScore {
   if (matchCount >= 3) {
     reasons.push('多处使用量化数据（百分比、用户量、性能指标等）')
   } else if (matchCount >= 1) {
-    reasons.push('有少量量化数据，建议增加更多具体数字')
+    reasons.push('有少量量化数据；只在数据真实且可核验时补充更多指标')
   } else {
-    reasons.push('缺少量化指标，建议添加具体的数字（如用户量、性能提升百分比、代码行数等）')
+    reasons.push('未提供可核验的量化结果；没有真实数据时保留定性描述，不要编造数字')
   }
 
   if (numberMentions >= 5 && matchCount < 2) {
-    reasons.push('虽然有数字，但不够具体——尝试用"提升30%"替代"提升了很多"')
+    reasons.push('当前数字缺少明确的衡量口径；确认数据真实且可核验后再写入简历')
   }
 
   const score = Math.min(100, matchCount * 30 + numberMentions * 5)
