@@ -29,11 +29,16 @@ router.post('/register', async (req: Request, res: Response) => {
     }
 
     // Check duplicate
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupError } = await supabase
       .from('users')
       .select('id')
       .eq('username', username)
-      .single()
+      .maybeSingle()
+
+    if (lookupError) {
+      console.error('[auth/register] Supabase lookup error:', lookupError)
+      return res.status(500).json({ success: false, message: '账号服务暂时不可用，请稍后重试' })
+    }
 
     if (existing) {
       return res.status(409).json({ success: false, message: '用户名已存在' })
@@ -48,6 +53,9 @@ router.post('/register', async (req: Request, res: Response) => {
 
     if (error) {
       console.error('[auth/register] Supabase error:', error)
+      if (error.code === '23505') {
+        return res.status(409).json({ success: false, message: '用户名已存在' })
+      }
       return res.status(500).json({ success: false, message: '注册失败，请稍后重试' })
     }
 
